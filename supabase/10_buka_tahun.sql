@@ -10,6 +10,7 @@ declare
   v_titip jsonb; v_pet int; v_stok jsonb; v_max bigint; v_n int := 0;
 begin
   if not public.bisa_ubah(p_kios) then raise exception 'Hanya admin kios ini yang boleh menutup tahun'; end if;
+  drop table if exists _titip, _pet, _stok;
   if p_ke <> p_dari + 1 then raise exception 'Tahun baru harus % (setelah %)', p_dari + 1, p_dari; end if;
 
   -- titipan per nota & produk
