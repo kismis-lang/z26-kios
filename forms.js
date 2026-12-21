@@ -83,7 +83,7 @@ export function openJual(rec, edit) {
   const prods = () => KODE.map(k => S.byKode[k]).filter(k => k && cur && (cur.q[k.kode] > 0 || cur.in[k.kode] > 0 || (sale && (sale.in[k.kode] || sale.rc[k.kode]))));
   const scanBar = `<div class="bar"><label class="btn sm" style="cursor:pointer">${I.camera} Scan screenshot transaksi<input type="file" accept="image/*" id="jScan" hidden></label><span class="sm mut" id="jScanSt"></span></div>`;
   const sisaK = k => cur.q[k] - cur.in[k] + (sale ? sale.in[k] : 0);
-  const bfPicks = () => S.bf.filter(x => x.id_data === cur.id_data).map(x => ({ tgl: dtLocal(x.tanggal_waktu), bf: true, am: Object.fromEntries(KODE.map(k => [k, +x[k] || 0])) }));
+  const bfPicks = () => S.bfK.filter(x => x.id_data === cur.id_data).map(x => ({ tgl: dtLocal(x.tanggal_waktu), bf: true, am: Object.fromEntries(KODE.map(k => [k, +x[k] || 0])) }));
   const initPicks = () => {
     if (picks) return;
     if (sale) picks = sale.picks.map(x => ({ tgl: dtLocal(x.tanggal_waktu), am: Object.fromEntries(KODE.map(k => [k, +x[k] || 0])) }));
@@ -202,7 +202,7 @@ export function openJual(rec, edit) {
       const up = await sb.storage.from('ttd').upload(path, blob, { contentType: 'image/png' }); if (!up.error) ttd = path;
     }
     const picksOut = pk.filter(x => KODE.some(k => x.am[k] > 0)).map(x => ({ tgl: fromLocal(x.tgl), ...x.am }));
-    const p = { no, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
+    const p = { no, kios: S.kios, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
     // "belum input" yang tidak terpakai semua: sisanya tetap jadi belum input (dicatat ulang setelah simpan)
     let sisaBi = null;
     if (p.hapus_bi) {
@@ -218,8 +218,8 @@ export function openJual(rec, edit) {
     const { error } = await sb.rpc(sale ? 'ubah_penjualan2' : 'simpan_penjualan2', { p });
     if (error) { toast('Gagal: ' + error.message); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
     if (sisaBi) {
-      const last = S.bf.filter(x => x.id_data === cur.id_data).map(x => x.tanggal_waktu).sort().pop() || new Date().toISOString();
-      const r = { id_blmfoto: uid() + uid().slice(0, 2), tahun: cur.tahun, tanggal_waktu: last, id_data: cur.id_data, nama_petani: cur.nama, nik: cur.nik, nama_poktan: cur.poktan, komoditas: cur.komoditas, keterangan: 'sisa belum input dari ' + no, ...sisaBi };
+      const last = S.bfK.filter(x => x.id_data === cur.id_data).map(x => x.tanggal_waktu).sort().pop() || new Date().toISOString();
+      const r = { id_blmfoto: uid() + uid().slice(0, 2), tahun: cur.tahun, kios_id: S.kios, tanggal_waktu: last, id_data: cur.id_data, nama_petani: cur.nama, nik: cur.nik, nama_poktan: cur.poktan, komoditas: cur.komoditas, keterangan: 'sisa belum input dari ' + no, ...sisaBi };
       const e2 = (await sb.from('blum_foto').insert(r)).error; if (e2) toast('Sisa belum input gagal dicatat: ' + e2.message);
     }
     const m = NO_RE.exec(no); if (m) lsSet('noPref', m[1] + m[2]);
@@ -272,7 +272,7 @@ export async function hapusSale(no) {
   }
   if (balik) {
     const p = S.pid[s.id_data] || {};
-    const rows = picks.map(x => ({ id_blmfoto: uid() + uid().slice(0, 2), tahun: s.tahun || p.tahun || S.tahun, tanggal_waktu: x.tanggal_waktu, id_data: s.id_data, nama_petani: s.nama_petani, nik: s.nik, nama_poktan: s.nama_poktan, komoditas: s.komoditas, keterangan: 'dari nota terhapus ' + no, urea: +x.urea || 0, phonska: +x.phonska || 0, organik: +x.organik || 0, za: +x.za || 0 }));
+    const rows = picks.map(x => ({ id_blmfoto: uid() + uid().slice(0, 2), tahun: s.tahun || p.tahun || S.tahun, kios_id: s.kios_id || S.kios, tanggal_waktu: x.tanggal_waktu, id_data: s.id_data, nama_petani: s.nama_petani, nik: s.nik, nama_poktan: s.nama_poktan, komoditas: s.komoditas, keterangan: 'dari nota terhapus ' + no, urea: +x.urea || 0, phonska: +x.phonska || 0, organik: +x.organik || 0, za: +x.za || 0 }));
     const { error } = await sb.from('blum_foto').insert(rows); if (error) { toast('Gagal mengembalikan: ' + error.message); return false; }
   }
   for (const t of ['keluar_gudang', 'diambil', 'detail', 'penjualan']) { const { error } = await sb.from(t).delete().eq('no_pesanan', no); if (error) { toast(error.message); return false; } }
@@ -325,7 +325,7 @@ export function openBelumInput(rec, bf) {
         const r = { tanggal_waktu: fromLocal($('#bTg', d).value), id_data: cur.id_data, nama_petani: cur.nama, nik: cur.nik, nama_poktan: cur.poktan, komoditas: cur.komoditas, keterangan: $('#bKet', d).value || null, ...z() };
         let any = false; $$('[data-b]', d).forEach(i => { const v = Number(i.value) || 0; r[i.dataset.b] = v; if (v > 0) any = true; });
         if (!any) return toast('Isi jumlah');
-        const { error } = ed ? await sb.from('blum_foto').update(r).eq('id_blmfoto', bf.id_blmfoto) : await sb.from('blum_foto').insert({ id_blmfoto: uid() + uid().slice(0, 2), tahun: cur.tahun, ...r });
+        const { error } = ed ? await sb.from('blum_foto').update(r).eq('id_blmfoto', bf.id_blmfoto) : await sb.from('blum_foto').insert({ id_blmfoto: uid() + uid().slice(0, 2), tahun: cur.tahun, kios_id: S.kios, ...r });
         if (error) return toast('Gagal: ' + error.message);
         toast(ed ? 'Tersimpan' : 'Tercatat'); closeDrawer(); await done();
       };

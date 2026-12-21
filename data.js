@@ -8,7 +8,11 @@ export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 export const S = { tahun: Number((() => { try { return localStorage.getItem('tahun') } catch { return null } })()) || new Date().getFullYear(), tahunList: [], user: null, prof: null, produk: [], set: {}, petani: [], pen: [], stok: [], loaded: false };
 
 export const isMgr = () => S.prof && S.prof.status === 'approved' && (S.prof.role === 'admin' || S.prof.role === 'owner');
-export const isAdmin = () => S.prof && S.prof.status === 'approved' && S.prof.role === 'admin';
+// admin hanya bisa mengubah data kios miliknya (admin utama: semua kios)
+export const isAdmin = () => S.prof && S.prof.status === 'approved' && S.prof.role === 'admin' && (S.prof.super || S.prof.kios_id === S.kios);
+export const isSuper = () => !!(S.prof && S.prof.status === 'approved' && S.prof.super);
+export const bisaPindahKios = () => !!(S.prof && (S.prof.super || S.prof.lihat_lain));
+export const namaKios = id => S.kiosList?.find(k => k.id === id)?.nama || id || '';
 export const z = () => ({ urea: 0, phonska: 0, organik: 0, za: 0 });
 export const sum = o => KODE.reduce((a, k) => a + (Number(o[k]) || 0), 0);
 
@@ -33,6 +37,9 @@ export async function loadProfile() {
   if (!S.user) { S.prof = null; return; }
   const { data } = await sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle();
   S.prof = data;
+  // kios aktif: pilihan terakhir (bila boleh pindah kios), selain itu kios milik pengguna
+  let k = null; try { k = localStorage.getItem('kios'); } catch { }
+  S.kios = (data && (data.super || data.lihat_lain) && k) ? k : (data?.kios_id || 'misfalah');
 }
 
 const yr = () => q => q.eq('tahun', S.tahun);
@@ -43,19 +50,25 @@ export async function loadTahun() {
 export async function loadAll() {
   setTahunAktif(S.tahun);
   await loadTahun();
-  const [produk, set, petani, pen, det, amb, kg, bf, stok, dlk, dlm, lk, lkm] = await Promise.all([
-    all('produk', '*', 'id'), all('pengaturan', '*', 'kunci'),
+  const ks = () => q => q.eq('tahun', S.tahun).eq('kios_id', S.kios);
+  const [kiosList, pk, pkios, produk, set, petani, pen, det, amb, kg, bf, stok, dlk, dlm, lk, lkm] = await Promise.all([
+    all('kios', '*', 'urut'), all('poktan_kios', '*', 'id'), all('produk_kios', '*', 'id_produk', ks()),
+    all('produk', '*', 'id'), all('pengaturan', '*', 'kunci', q => q.eq('kios_id', S.kios)),
     all('petani', '*', 'id_data', yr()),
     all('penjualan', '*', 'no_pesanan', yr()),
     all('detail', 'id_detail,no_pesanan,id_produk,id_data,jumlah,harga_satuan,subtotal', 'id_detail', yr()),
-    all('diambil', 'id_diambil,no_pesanan,id_produk,id_data,jumlah', 'id_diambil', yr()),
-    all('keluar_gudang', 'id_kg,no_pesanan,tanggal_waktu,id_data,urea,phonska,organik,za', 'id_kg', yr()),
+    all('diambil', 'id_diambil,no_pesanan,id_produk,id_data,jumlah,nomor_urut', 'id_diambil', yr()),
+    all('keluar_gudang', 'id_kg,no_pesanan,tanggal_waktu,id_data,urea,phonska,organik,za,kios_id', 'id_kg', yr()),
     all('blum_foto', '*', 'id_blmfoto', yr()),
-    all('stok', '*', 'id_stok', yr()),
-    all('detail_lk', '*', 'id_dlk', yr()), all('dlk_masuk', '*', 'id_dlkm', yr()),
-    all('luar_kelompok', '*', 'id_lk', yr()), all('lk_masuk', '*', 'id_lkm', yr()),
+    all('stok', '*', 'id_stok', ks()),
+    all('detail_lk', '*', 'id_dlk', ks()), all('dlk_masuk', '*', 'id_dlkm', ks()),
+    all('luar_kelompok', '*', 'id_lk', ks()), all('lk_masuk', '*', 'id_lkm', ks()),
   ]);
-  Object.assign(S, { produk, petaniRaw: petani, penRaw: pen, det, amb, kg, bf, stok, dlk, dlm, lk, lkm });
+  if (!kiosList.some(k => k.id === S.kios)) S.kios = S.prof?.kios_id || kiosList[0]?.id;
+  // harga & stok awal per kios per tahun menimpa nilai bawaan produk
+  const pkM = Object.fromEntries(pkios.map(r => [r.id_produk, r]));
+  for (const p of produk) { const o = pkM[p.id]; Object.assign(p, { stok_awal: 0, gudang_stok_awal: 0, gudang_belakang: 0 }); if (o) for (const f of ['harga_jual', 'harga_luar', 'stok_awal', 'gudang_stok_awal', 'gudang_belakang']) if (o[f] != null) p[f] = o[f]; }
+  Object.assign(S, { kiosList, pkAll: pk, produk, petaniRaw: petani, penRaw: pen, det, amb, kg, bf, stok, dlk, dlm, lk, lkm });
   await loadBerkas();
   S.set = Object.fromEntries(set.map(r => [r.kunci, r.nilai]));
   S.byKode = Object.fromEntries(produk.map(p => [p.kode, p]));
@@ -68,8 +81,8 @@ export async function reloadTx() {
   const [petani, pen, det, amb, kg, bf] = await Promise.all([
     all('petani', '*', 'id_data', yr()), all('penjualan', '*', 'no_pesanan', yr()),
     all('detail', 'id_detail,no_pesanan,id_produk,id_data,jumlah,harga_satuan,subtotal', 'id_detail', yr()),
-    all('diambil', 'id_diambil,no_pesanan,id_produk,id_data,jumlah', 'id_diambil', yr()),
-    all('keluar_gudang', 'id_kg,no_pesanan,tanggal_waktu,id_data,urea,phonska,organik,za', 'id_kg', yr()),
+    all('diambil', 'id_diambil,no_pesanan,id_produk,id_data,jumlah,nomor_urut', 'id_diambil', yr()),
+    all('keluar_gudang', 'id_kg,no_pesanan,tanggal_waktu,id_data,urea,phonska,organik,za,kios_id', 'id_kg', yr()),
     all('blum_foto', '*', 'id_blmfoto', yr()),
   ]);
   Object.assign(S, { petaniRaw: petani, penRaw: pen, det, amb, kg, bf }); compute();
@@ -81,12 +94,21 @@ export async function reloadAllData() { await loadAll(); }
 // rencana  = Diambil        : yang direncanakan diberikan ke petani (input - rencana = milik kios)
 // ambil    = KeluarGudang   : yang benar-benar sudah diambil (bisa beberapa kali, beda tanggal/jam)
 // belum ambil = rencana - ambil;  belum input = Blum Foto (diambil sebelum diinput)
+// kios yang menangani kelompok tani pada tanggal tertentu (yyyy-mm-dd)
+export function kiosPoktan(pk, tgl) { return (S.pkAll || []).filter(x => x.poktan === pk && x.mulai <= tgl && (!x.sampai || x.sampai >= tgl)).sort((a, b) => b.mulai.localeCompare(a.mulai))[0]?.kios_id || null; }
+// kelompok tani yang pernah ditangani kios aktif dalam tahun aktif
+const poktanKios = () => { const a = S.tahun + '-01-01', b = S.tahun + '-12-31'; return new Set((S.pkAll || []).filter(x => x.kios_id === S.kios && x.mulai <= b && (!x.sampai || x.sampai >= a)).map(x => x.poktan)); };
+// Jumlah per petani (input, rencana, diambil, belum input semua kios) dipakai untuk kuota & DPT.
+// Titipan (belum ambil), belum input, stok gudang & daftar penjualan hanya milik kios aktif.
 export function compute() {
-  const P = {}, SL = {};
+  const P = {}, SL = {}, PK = poktanKios(), now = tglWIB(new Date()), akhir = S.tahun + '-12-31', acuan = now < akhir ? now : akhir;
+  const mine = r => (r.kios_id || 'misfalah') === S.kios;
   for (const r of S.petaniRaw) {
-    P[r.id_data] = { ...r, q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), ba: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null };
+    if (S.pkAll && S.pkAll.length && r.poktan && !PK.has(r.poktan)) continue;
+    const kn = kiosPoktan(r.poktan, acuan);
+    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null };
   }
-  for (const r of S.penRaw) SL[r.no_pesanan] = { ...r, in: z(), rc: z(), ak: z(), ba: z(), picks: [] };
+  for (const r of S.penRaw) SL[r.no_pesanan] = { ...r, mine: mine(r), in: z(), rc: z(), ak: z(), ba: z(), picks: [] };
   const kd = id => S.byId[id]?.kode;
   for (const r of S.det) {
     const k = kd(r.id_produk); if (!k) continue; const v = +r.jumlah;
@@ -102,16 +124,18 @@ export function compute() {
     const s = SL[r.no_pesanan]; if (s) s.picks.push(r);
     for (const k of KODE) { const v = +r[k] || 0; if (s) s.ak[k] += v; const p = P[r.id_data]; if (p) p.ak[k] += v; }
   }
-  for (const r of S.bf) { const p = P[r.id_data]; if (p) for (const k of KODE) p.bi[k] += +r[k] || 0; }
+  for (const r of S.bf) { const p = P[r.id_data], m = mine(r); if (p) for (const k of KODE) { p.biAll[k] += +r[k] || 0; if (m) p.bi[k] += +r[k] || 0; } }
   for (const s of Object.values(SL)) {
     for (const k of KODE) s.ba[k] = Math.max(0, s.rc[k] - s.ak[k]);
-    const p = P[s.id_data]; if (p) { p.n++; for (const k of KODE) p.ba[k] += s.ba[k]; if (!p.last || s.tanggal_waktu > p.last) p.last = s.tanggal_waktu; }
+    const p = P[s.id_data]; if (p) { p.n++; if (s.mine) for (const k of KODE) p.ba[k] += s.ba[k]; if (!p.last || s.tanggal_waktu > p.last) p.last = s.tanggal_waktu; }
     s.picks.sort((a, b) => String(a.tanggal_waktu).localeCompare(String(b.tanggal_waktu)));
   }
   for (const p of Object.values(P)) for (const k of KODE) { p.sisa[k] = p.q[k] - p.in[k]; p.kios[k] = p.in[k] - p.rc[k]; }
   S.pid = P; S.sale = SL;
   S.petani = Object.values(P);
-  S.pen = Object.values(SL).sort((a, b) => String(b.tanggal_waktu).localeCompare(String(a.tanggal_waktu)));
+  S.penAll = Object.values(SL).sort((a, b) => String(b.tanggal_waktu).localeCompare(String(a.tanggal_waktu)));
+  S.pen = S.penAll.filter(s => s.mine);
+  S.kgK = S.kg.filter(mine); S.bfK = S.bf.filter(mine); S.detK = S.det.filter(r => SL[r.no_pesanan]?.mine); S.ambK = S.amb.filter(r => SL[r.no_pesanan]?.mine);
   S.byNik = {};
   for (const p of S.petani) (S.byNik[p.nik || 'id' + p.id_data] ||= []).push(p);
 }
@@ -135,8 +159,9 @@ export function stokProduk() {
     const masuk = S.stok.filter(r => r.id_produk === id).reduce((a, r) => a + Number(r.jumlah_masuk) - Number(r.jumlah_kembali || 0), 0);
     const lkOut = S.dlk.filter(r => r.id_produk === id).reduce((a, r) => a + Number(r.jumlah), 0);
     const lkIn = S.dlm.filter(r => r.id_produk === id).reduce((a, r) => a + Number(r.jumlah), 0);
-    let input = 0, rencana = 0, ambil = 0, bi = 0, ba = 0;
-    for (const p of S.petani) { input += p.in[k]; rencana += p.rc[k]; ambil += p.ak[k]; bi += p.bi[k]; }
+    const sm = (L, f) => L.reduce((a, r) => a + f(r), 0), isK = r => r.id_produk === id;
+    const input = sm(S.detK.filter(isK), r => +r.jumlah), rencana = sm(S.ambK.filter(isK), r => +r.jumlah);
+    const ambil = sm(S.kgK, r => +r[k] || 0), bi = sm(S.bfK, r => +r[k] || 0); let ba = 0;
     for (const s of S.pen) ba += s.ba[k];
     const awal = Number(pr.gudang_stok_awal), keluar = ambil + bi;
     const fisik = awal + masuk - keluar - lkOut + lkIn;           // stok nyata di gudang
