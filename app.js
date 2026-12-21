@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.0', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.0.1', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -168,7 +168,7 @@ function shell() {
     ${MENU.map(m => `<button class="nav" data-v="${m[0]}">${m[2]}<span>${m[1]}</span></button>`).join('')}<div class="sp"></div>
     <button class="nav" id="nHit">${I.calc}<span>Hitung cepat</span></button><button class="nav" id="nOut">${I.out}<span>Keluar</span></button></aside>
     <main><div class="top"><div class="search"><span>${I.search}</span><input id="gq" placeholder="Cari nama, NIK, atau no. pesanan…" autocomplete="off"><div class="sres hide" id="gres"></div></div>
-      ${bisaPindahKios() ? `<select class="in sm-in yrsel kisel" id="ksel" title="Kios">${S.kiosList.map(k => `<option value="${k.id}" ${k.id === S.kios ? 'selected' : ''}>${esc(k.nama.split(' (')[0])}</option>`).join('')}</select>` : ''}
+      ${bisaPindahKios() ? `<select class="in sm-in yrsel kisel" id="ksel" title="Kios">${S.kiosList.map(k => `<option value="${k.id}" ${k.id === S.kios ? 'selected' : ''}>${esc(k.nama.split(' (')[0].replace(/^Kios /, ''))}</option>`).join('')}</select>` : ''}
       <select class="in sm-in yrsel" id="yr" title="Tahun data"></select>
       <button class="btn ic ${standalone() ? 'hide' : ''}" id="bInst" title="Pasang aplikasi">${I.install}</button>
       <button class="btn ic" id="bHit" title="Hitung cepat">${I.calc}</button></div><div id="page"></div></main></div>
@@ -384,7 +384,7 @@ function komHtml(r) {
     const ket = ketOtomatis(r);
     body = `<div class="lvb">${pupukRows(r)}
       <div class="sub"><b>Riwayat</b>${sales.length ? '' : ' <span class="mut">belum ada penjualan</span>'}</div>
-      ${sales.map((s, i) => { const o = F.open.has('s:' + s.no_pesanan); return `<div class="lv lv3 ${o ? 'open' : ''}"><div class="tap" data-tog="s:${esc(s.no_pesanan)}"><span class="chev">›</span><span class="mut">${sales.length - i}.</span><span class="nop"><b>${esc(s.no_pesanan)}</b><span class="mut">${tglJam(s.tanggal_waktu)} · <b class="ink">${rp(s.total_harga)}</b></span></span><span class="sp"></span>${!s.mine ? `<span class="tag kng">di ${esc(namaKios(s.kios_id))}</span>` : sum(s.ba) > 0 ? '<span class="tag warn">blm ambil</span>' : ''}${s.mine ? `<button class="btn xs" data-esale="${esc(s.no_pesanan)}" title="Ubah input / rencana / pengambilan">${I.edit}</button><button class="btn xs bad" data-sdel="${esc(s.no_pesanan)}" title="Hapus penjualan">${I.trash}</button>` : ''}<button class="btn xs" data-cetak="${esc(s.no_pesanan)}|input" title="Cetak nota">${I.print}</button></div>${o ? saleDetail(s.no_pesanan, r) : ''}</div>`; }).join('')}
+      ${sales.map((s, i) => { const o = F.open.has('s:' + s.no_pesanan); return `<div class="lv lv3 ${o ? 'open' : ''}"><div class="tap" data-tog="s:${esc(s.no_pesanan)}"><span class="chev">›</span><span class="mut">${sales.length - i}.</span><span class="nop"><b>${esc(s.no_pesanan)}</b><span class="mut">${tglJam(s.tanggal_waktu)} · <b class="ink">${rp(s.total_harga)}</b></span></span><span class="sp"></span>${!s.mine ? `<span class="tag kng">di ${esc(namaKios(s.kios_id).split(' (')[0])}</span>` : sum(s.ba) > 0 ? '<span class="tag warn">blm ambil</span>' : ''}${s.mine ? `<button class="btn xs" data-esale="${esc(s.no_pesanan)}" title="Ubah input / rencana / pengambilan">${I.edit}</button><button class="btn xs bad" data-sdel="${esc(s.no_pesanan)}" title="Hapus penjualan">${I.trash}</button>` : ''}<button class="btn xs" data-cetak="${esc(s.no_pesanan)}|input" title="Cetak nota">${I.print}</button></div>${o ? saleDetail(s.no_pesanan, r) : ''}</div>`; }).join('')}
       ${biBlock(r)}
       ${ket || r.keterangan ? `<div class="ket"><b>Keterangan:</b> ${esc(ket || r.keterangan)}</div>` : ''}
       ${r.pindah ? `<div class="nb"><b>Kelompok tani ini sekarang dilayani ${esc(namaKios(r.kiosNow))}.</b> <span class="mut">Di sini hanya untuk melihat riwayat dan melayani titipan yang belum diambil.</span></div>` : `<div class="rl"><button class="btn sm pri" data-jual="${r.id_data}">${I.plus} Jual</button><button class="btn sm" data-bi="${r.id_data}">${I.camera} Ambil sebelum input</button><button class="btn xs" data-edit="${r.id_data}" title="Ubah kuota / luas">${I.edit}</button></div>`}</div>`;
@@ -423,7 +423,7 @@ function groupHtml(key, recs) {
     }).join('')}</div>`;
   }
   const pindah = recs.every(r => r.pindah);
-  return `<div class="gr ${open ? 'open' : ''}" data-key="${esc(key)}"><div class="gh" data-tog="${esc(key)}"><div class="grow"><div class="t"><b>${esc(p0.nama)}</b> ${pindah ? `<span class="tag kng">pindah ke ${esc(namaKios(p0.kiosNow))}</span> ` : ''}${flags}</div><div class="t sub1">${line2}</div>${line3 ? `<div class="t sub1">${line3}</div>` : ''}</div>
+  return `<div class="gr ${open ? 'open' : ''}" data-key="${esc(key)}"><div class="gh" data-tog="${esc(key)}"><div class="grow"><div class="t"><b>${esc(p0.nama)}</b> ${pindah ? `<span class="tag kng">pindah ke ${esc(namaKios(p0.kiosNow).split(' (')[0])}</span> ` : ''}${flags}</div><div class="t sub1">${line2}</div>${line3 ? `<div class="t sub1">${line3}</div>` : ''}</div>
     ${pindah ? '' : `<button class="btn ic xs" data-addrec="${esc(key)}" title="Tambah poktan / komoditas">${I.plus}</button><button class="btn ic xs" data-person="${esc(key)}" title="Ubah data petani">${I.edit}</button>`}</div>${body}</div>`;
 }
 function petani(el) {
