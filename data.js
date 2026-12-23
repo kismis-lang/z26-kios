@@ -12,6 +12,8 @@ export const isMgr = () => S.prof && S.prof.status === 'approved' && (S.prof.rol
 export const isAdmin = () => S.prof && S.prof.status === 'approved' && S.prof.role === 'admin' && (S.prof.super || S.prof.kios_id === S.kios);
 export const isSuper = () => !!(S.prof && S.prof.status === 'approved' && S.prof.super);
 export const bisaPindahKios = () => !!(S.prof && (S.prof.super || S.prof.lihat_lain));
+// kios koperasi (KDMP): barang dibayar pusat, admin menyetor ke kasir & punya pembukuan sendiri
+export const isKoperasi = () => S.set?.mode_keuangan === 'koperasi';
 export const namaKios = id => S.kiosList?.find(k => k.id === id)?.nama || id || '';
 export const z = () => ({ urea: 0, phonska: 0, organik: 0, za: 0 });
 export const sum = o => KODE.reduce((a, k) => a + (Number(o[k]) || 0), 0);
@@ -64,6 +66,7 @@ export async function loadAll() {
     all('detail_lk', '*', 'id_dlk', ks()), all('dlk_masuk', '*', 'id_dlkm', ks()),
     all('luar_kelompok', '*', 'id_lk', ks()), all('lk_masuk', '*', 'id_lkm', ks()),
   ]);
+  try { S.kas = await all('kas_admin', '*', 'tanggal', ks()); } catch { S.kas = []; }
   if (!kiosList.some(k => k.id === S.kios)) S.kios = S.prof?.kios_id || kiosList[0]?.id;
   // harga & stok awal per kios per tahun menimpa nilai bawaan produk
   const pkM = Object.fromEntries(pkios.map(r => [r.id_produk, r]));
@@ -195,3 +198,19 @@ export async function loadBerkas() {
   try { S.berkas = await all('berkas', '*', 'created_at'); } catch { S.berkas = []; }
   S.bByNik = {}; for (const b of S.berkas) (S.bByNik[b.nik] ||= []).push(b);
 }
+
+// ===== hitungan uang kios koperasi (per nota) =====
+// wajib setor = nilai input i-pubers + koli × sak input; petani bayar = nilai yang dibawa petani + koli × sak-nya;
+// ditalangi admin = selisihnya + uang yang dibayar admin ke petani (jual jatah). Barang selisih (input − rencana) jadi milik admin.
+export function uangNota(inn, rc, bayarPetani = 0, hargaOf = k => Number(S.byKode[k]?.harga_jual) || 0) {
+  const koli = Number(S.set.koli_per_sak) || 0, b = k => Number(S.byKode[k]?.berat_sak) || 50;
+  let nilaiIn = 0, nilaiRc = 0, sakIn = 0, sakRc = 0; const milik = {};
+  for (const k of KODE) {
+    const i = Number(inn[k]) || 0, r = Number(rc[k]) || 0, h = hargaOf(k);
+    nilaiIn += i * h; nilaiRc += r * h; sakIn += i / b(k); sakRc += r / b(k); if (i - r) milik[k] = i - r;
+  }
+  const wajib = nilaiIn + koli * sakIn, petani = nilaiRc + koli * sakRc;
+  return { koli, nilaiIn, nilaiRc, sakIn, sakRc, wajib, petani, talang: wajib - petani + (Number(bayarPetani) || 0), milik };
+}
+// harga per kg yang tercatat di nota (detail), bila tidak ada pakai harga sekarang
+export const hargaNota = no => { const m = {}; for (const d of S.det) if (d.no_pesanan === no) { const k = S.byId[d.id_produk]?.kode; if (k) m[k] = Number(d.harga_satuan); } return k => m[k] ?? (Number(S.byKode[k]?.harga_jual) || 0); };

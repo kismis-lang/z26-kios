@@ -1,5 +1,5 @@
 import { $, $$, esc, n, rp, KODE, NAMA, tgl, tglJam, ini, pct, uid, toast, I, lsGet, lsSet, debounce, tglWIB, sak, jam, dtLocal, fromLocal } from './util.js';
-import { sb, S, loadProfile, loadAll, reloadTx, loadTahun, isMgr, isAdmin, isSuper, bisaPindahKios, namaKios, all, ringkasHariIni, totalBelum, stokProduk, perPoktan, penjualan14Hari, sum, z } from './data.js';
+import { sb, S, loadProfile, loadAll, reloadTx, loadTahun, isMgr, isAdmin, isSuper, bisaPindahKios, namaKios, isKoperasi, uangNota, hargaNota, all, ringkasHariIni, totalBelum, stokProduk, perPoktan, penjualan14Hari, sum, z } from './data.js';
 import { hooks, nav, openDrawer, closeDrawer, isDrawerOpen, barHtml, lbar, berat, kgSak } from './ui.js';
 import { hapusSale, hapusBf, openJual, openSale, openAmbil, openBelumInput, openPetaniForm, openDptForm, cetakNota, openHitung } from './forms.js';
 import { exportPetani, exportPenjualan, openImportPetani } from './xls.js';
@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.0.1', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.1', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -370,7 +370,9 @@ function saleDetail(no, r) {
   const ambilBox = `<div class="lv lv5 ${o2 ? 'open' : ''}"><div class="tap tot" data-tog="u:${esc(no)}"><span class="chev">›</span><b>Total Harga</b><span class="sp"></span><b>${rp(rcTot)}</b></div>
       ${o2 ? `<div class="lvb"><div class="slh2"><b>Sudah diambil</b><span class="sp"></span>${adaBa ? `<button class="btn xs pri" data-ambil="${esc(no)}" title="Catat pengambilan">${I.plus}</button>` : ''}</div>${picks || '<div class="mut">Belum ada pengambilan</div>'}
         ${adaBa ? baBlock(s.ba, 'titipan petani di gudang (bukan milik kios)') : '<div class="ok">Semua rencana sudah diambil.</div>'}</div>` : ''}</div>`;
-  return `<div class="lvb">${tblRows(inp)}
+  const ku = isKoperasi() && s.mine ? uangNota(s.in, s.rc, s.bayar_petani, hargaNota(no)) : null;
+  const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.wajib)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
+  return `<div class="lvb">${tblRows(inp)}${kopL}
     <div class="lv lv4 ${o1 ? 'open' : ''}"><div class="tap tot" data-tog="t:${esc(no)}"><span class="chev">›</span><b>Total Harga</b><span class="sp"></span><b>${rp(s.total_harga)}</b></div>
     ${o1 ? `<div class="lvb"><div class="slh2"><b>Rencana</b>${kios.length ? ` <span class="mut">(${esc(kios.join(', '))})</span>` : ''}<span class="sp"></span>${rcR.length ? `<button class="btn xs" data-cetak="${esc(no)}|rencana" title="Cetak rencana">${I.print}</button>` : ''}</div>
       ${rcR.length ? tblRows(rcR) + ambilBox : `<div class="mut">Tidak ada rencana: semua milik kios.</div>`}</div>` : ''}</div></div>`;
@@ -837,7 +839,126 @@ function poktan(el) {
 }
 
 // ===== keuangan (rumus sheet Keu lama) =====
+// ===== kas admin (kios koperasi / KDMP) =====
+function hitungKas() {
+  const b = k => berat(k), koli = Number(S.set.koli_per_sak) || 0;
+  const ev = [];   // kejadian urut waktu: lot masuk (modal) & barang keluar (terjual)
+  const nota = [];
+  let wajib = 0, petani = 0, talang = 0;
+  for (const s of S.pen) {
+    const h = hargaNota(s.no_pesanan), u = uangNota(s.in, s.rc, s.bayar_petani, h);
+    if (!u.nilaiIn && !u.nilaiRc) continue;
+    wajib += u.wajib; petani += u.petani; talang += u.talang; nota.push({ s, u });
+    const pos = Object.entries(u.milik).filter(([, v]) => v > 0), nilaiPos = pos.reduce((a, [k, v]) => a + v * h(k), 0);
+    for (const [k, v] of Object.entries(u.milik)) {
+      const kg = Math.abs(v), nilai = kg * h(k) + koli * kg / b(k);
+      if (v > 0) ev.push({ t: s.tanggal_waktu, k, kg, cost: nilai + (nilaiPos ? (Number(s.bayar_petani) || 0) * v * h(k) / nilaiPos : 0), src: 'nota', ref: s });
+      else ev.push({ t: s.tanggal_waktu, k, kg: -kg, rev: nilai, src: 'petani', ref: s });
+    }
+  }
+  for (const r of S.kas) if (r.jenis === 'beli' && r.id_produk) { const k = S.byId[r.id_produk]?.kode; if (k) ev.push({ t: r.tanggal, k, kg: Number(r.jumlah) || 0, cost: Number(r.nominal) || 0, src: 'beli', ref: r }); }
+  const lkTgl = Object.fromEntries(S.lk.map(h => [h.id_lk, h]));
+  for (const d of S.dlk) { const k = S.byId[d.id_produk]?.kode, hd = lkTgl[d.id_lk]; if (k && hd) ev.push({ t: hd.tanggal_waktu, k, kg: -(Number(d.jumlah) || 0), rev: Number(d.subtotal) || 0, src: 'luar', ref: hd }); }
+  ev.sort((a, c) => String(a.t).localeCompare(String(c.t)) || (c.kg - a.kg));
+  // FIFO per pupuk
+  const lots = Object.fromEntries(KODE.map(k => [k, []])), jual = {}; let modal = 0, omzet = 0, hpp = 0, kurangStok = 0;
+  for (const e of ev) {
+    if (e.kg > 0) { lots[e.k].push({ kg: e.kg, cpk: e.cost / e.kg }); modal += e.cost; continue; }
+    let need = -e.kg, c = 0;
+    while (need > 1e-9 && lots[e.k].length) { const l = lots[e.k][0], q = Math.min(need, l.kg); c += q * l.cpk; l.kg -= q; need -= q; if (l.kg <= 1e-9) lots[e.k].shift(); }
+    if (need > 1e-9) kurangStok += need;
+    omzet += e.rev; hpp += c;
+    if (e.src === 'luar') { const j = jual[e.ref.id_lk] ||= { hd: e.ref, rev: 0, hpp: 0, kurang: 0 }; j.rev += e.rev; j.hpp += c; j.kurang += need; }
+  }
+  const stok = Object.fromEntries(KODE.map(k => [k, { kg: lots[k].reduce((a, l) => a + l.kg, 0), nilai: lots[k].reduce((a, l) => a + l.kg * l.cpk, 0) }]));
+  const setor = S.kas.filter(r => r.jenis === 'setoran').reduce((a, r) => a + Number(r.nominal), 0);
+  const biaya = S.kas.filter(r => r.jenis === 'biaya').reduce((a, r) => a + Number(r.nominal), 0);
+  return { wajib, petani, talang, setor, sisa: wajib - setor, modal, omzet, hpp, biaya, laba: omzet - hpp - biaya, stok, kurangStok, nota, jual: Object.values(jual).sort((a, c) => String(c.hd.tanggal_waktu).localeCompare(String(a.hd.tanggal_waktu))) };
+}
+function kasAdmin(el) {
+  const K = hitungKas(), adm = isAdmin();
+  const sk = (kg, k) => n(Math.round(kg / berat(k) * 10) / 10);
+  const box = (l, v, sub, cls = '') => `<div class="kas-b ${cls}"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const man = S.kas.filter(r => r.jenis !== 'setoran').sort((a, c) => String(c.tanggal).localeCompare(String(a.tanggal)));
+  const setoran = S.kas.filter(r => r.jenis === 'setoran').sort((a, c) => String(c.tanggal).localeCompare(String(a.tanggal)));
+  const aksi = r => adm ? `<button class="btn xs2" data-kase="${r.id}" title="Ubah">${I.edit}</button><button class="btn xs2 bad" data-kasd="${r.id}" title="Hapus">${I.trash}</button>` : '';
+  const lim = F.kasLim || 10;
+  el.innerHTML = `<div class="bar"><h2 style="flex:1">Kas admin <span class="mut sm">${esc(namaKios(S.kios).split(' (')[0])} · ${S.tahun}</span></h2>
+      ${adm ? `<button class="btn sm" id="kSet">${I.money} Catat setoran</button><button class="btn sm" id="kBeli">${I.plus} Beli barang lebih</button><button class="btn sm" id="kBiaya">${I.plus} Biaya lain</button>` : ''}</div>
+    <div class="kas-g">
+      <div class="card"><h3>Uang koperasi (kasir)</h3>
+        <div class="kas-row">${box('Wajib setor', rp(K.wajib), 'nilai input i-pubers + koli')}${box('Sudah disetor', rp(K.setor), setoran.length + ' kali')}${box(K.sisa > 0 ? 'Belum disetor' : 'Lebih setor', rp(Math.abs(K.sisa)), '', K.sisa > 0 ? 'warn' : 'ok')}</div>
+        <div class="mut sm" style="margin-top:6px">Dari petani ${rp(K.petani)} · ditalangi admin ${rp(K.talang)}</div></div>
+      <div class="card"><h3>Uang admin</h3>
+        <div class="kas-row">${box('Modal barang', rp(K.modal), 'talangan nota + beli barang lebih')}${box('Penjualan luar', rp(K.omzet), 'HPP ' + rp(K.hpp))}${box('Laba bersih', rp(K.laba), K.biaya ? 'setelah biaya ' + rp(K.biaya) : 'urut pembelian (FIFO)', K.laba >= 0 ? 'ok' : 'neg')}</div>
+        <div class="kas-st">${KODE.filter(k => K.stok[k].kg > 0.01).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${sk(K.stok[k].kg, k)} sak</b> <small class="mut">modal ${rp(K.stok[k].nilai)}</small></span>`).join('') || '<span class="mut">Stok milik admin kosong</span>'}</div>
+        ${K.kurangStok > 0.01 ? `<div class="nb warn sm">Ada penjualan luar ${n(K.kurangStok)} kg melebihi stok milik admin (modalnya dihitung 0). Catat dulu "Beli barang lebih" bila ada barang lebih di gudang.</div>` : ''}</div>
+    </div>
+    <div class="card"><div class="sec" style="margin-top:0"><h3>Per nota petani</h3><span class="mut sm">${K.nota.length} nota</span></div>
+      <div class="tw"><table class="dn kas-t"><tr><th>Tanggal</th><th>Petani</th><th class="num">Petani bayar</th><th class="num">Setor kasir</th><th class="num">Talangan admin</th><th>Barang admin</th></tr>
+      ${K.nota.slice(0, lim).map(({ s, u }) => `<tr><td>${tgl(s.tanggal_waktu)}<div class="mut sm">${esc(s.no_pesanan)}</div></td><td>${esc(s.nama_petani)}<div class="mut sm">${esc(s.komoditas || '')}</div></td><td class="num">${rp(u.petani)}</td><td class="num">${rp(u.wajib)}</td><td class="num ${u.talang < 0 ? 'bad' : ''}">${rp(u.talang)}${s.bayar_petani ? `<div class="mut sm">termasuk ke petani ${rp(s.bayar_petani)}</div>` : ''}</td>
+        <td class="sm">${Object.entries(u.milik).map(([k, v]) => `<span class="c-${k}"><i class="dot"></i>${v > 0 ? '+' : ''}${sk(v, k)}</span>`).join(' ') || '–'}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada penjualan</td></tr>'}</table></div>
+      ${K.nota.length > lim ? `<div class="c" style="padding-top:8px"><button class="btn sm" id="kMore">Tampilkan semua (${K.nota.length})</button></div>` : ''}</div>
+    <div class="kas-g">
+      <div class="card"><h3>Setoran ke kasir</h3><div class="list">${setoran.map(r => `<div class="li" style="cursor:default"><div class="grow"><b>${rp(r.nominal)}</b><div class="mut sm">${tgl(r.tanggal)} ${jam(r.tanggal)}${r.keterangan ? ' · ' + esc(r.keterangan) : ''}</div></div>${aksi(r)}</div>`).join('') || '<span class="mut">Belum ada setoran</span>'}</div></div>
+      <div class="card"><h3>Beli barang lebih & biaya</h3><div class="list">${man.map(r => { const k = S.byId[r.id_produk]?.kode; return `<div class="li" style="cursor:default"><div class="grow"><b>${r.jenis === 'beli' ? `<span class="c-${k}"><i class="dot"></i>${NAMA[k] || ''}</span> ${sk(r.jumlah, k)} sak` : 'Biaya'}</b> <span class="mut sm">${rp(r.nominal)}</span><div class="mut sm">${tgl(r.tanggal)}${r.jenis === 'beli' ? ` · kasir ${rp(r.harga_kasir)}/sak · koli ${rp(r.koli)}/sak${Number(r.biaya_lain) ? ' · lain ' + rp(r.biaya_lain) : ''}` : ''}${r.keterangan ? ' · ' + esc(r.keterangan) : ''}</div></div>${aksi(r)}</div>`; }).join('') || '<span class="mut">Belum ada</span>'}</div></div>
+    </div>
+    <div class="card"><div class="sec" style="margin-top:0"><h3>Penjualan luar & laba</h3><button class="btn sm" data-go="luar">Luar kelompok ›</button></div>
+      <div class="list">${K.jual.map(j => `<div class="li" style="cursor:default"><div class="grow"><b>${esc(j.hd.pembeli || '-')}</b><div class="mut sm">${tgl(j.hd.tanggal_waktu)} · jual ${rp(j.rev)} · modal ${rp(j.hpp)}${j.kurang > 0.01 ? ' <span class="bad">(stok admin kurang)</span>' : ''}</div></div><b class="${j.rev - j.hpp >= 0 ? 'ok' : 'bad'}">${rp(j.rev - j.hpp)}</b></div>`).join('') || '<span class="mut">Belum ada penjualan luar</span>'}</div></div>`;
+  wireCommon(el);
+  const m = $('#kMore'); if (m) m.onclick = () => { F.kasLim = 9999; kasAdmin(el); };
+  if (adm) {
+    $('#kSet').onclick = () => formKas('setoran', null, K);
+    $('#kBeli').onclick = () => formKas('beli');
+    $('#kBiaya').onclick = () => formKas('biaya');
+    $$('[data-kase]', el).forEach(b => b.onclick = () => { const r = S.kas.find(x => x.id === b.dataset.kase); formKas(r.jenis, r, K); });
+    $$('[data-kasd]', el).forEach(b => b.onclick = async () => { if (!confirm('Hapus catatan ini?')) return; const { error } = await sb.from('kas_admin').delete().eq('id', b.dataset.kasd); if (error) return toast(error.message); S.kas = S.kas.filter(x => x.id !== b.dataset.kasd); toast('Dihapus'); render(true); });
+  }
+}
+function formKas(jenis, rec, K) {
+  const r = rec || {}, ed = !!rec, koli = Number(S.set.koli_per_sak) || 0, st = stokProduk();
+  const judul = { setoran: 'Setoran ke kasir', beli: 'Beli barang lebih', biaya: 'Biaya lain' }[jenis];
+  const k0 = S.byId[r.id_produk]?.kode || 'urea';
+  const isi = jenis === 'beli' ? `
+    <div class="row2"><div class="fld"><label>Pupuk</label><select class="in" id="kP">${KODE.filter(k => S.byKode[k]).map(k => `<option value="${k}" ${k === k0 ? 'selected' : ''}>${NAMA[k]}</option>`).join('')}</select></div>
+      <div class="fld"><label>Jumlah (sak)</label><input class="in" id="kJ" type="number" inputmode="decimal" min="0" value="${r.jumlah ? Math.round(r.jumlah / berat(k0) * 100) / 100 : ''}"></div></div>
+    <div class="mut sm" id="kHint"></div>
+    <div class="row2"><div class="fld"><label>Bayar ke kasir per sak</label><input class="in" id="kH" type="number" inputmode="numeric" value="${r.harga_kasir ?? ''}"></div>
+      <div class="fld"><label>Koli per sak</label><input class="in" id="kK" type="number" inputmode="numeric" value="${r.koli ?? koli}"></div></div>
+    <div class="fld"><label>Biaya lain total (mis. dibayar ke petani)</label><input class="in" id="kL" type="number" inputmode="numeric" value="${r.biaya_lain ?? ''}" placeholder="0"></div>
+    <div class="card kop"><div class="kop-r big"><span>Modal</span><b id="kTot">Rp 0</b></div><div class="kop-s" id="kRin"></div></div>` : `
+    <div class="fld"><label>Jumlah (Rp)</label><input class="in" id="kN" type="number" inputmode="numeric" value="${r.nominal ?? (jenis === 'setoran' && K && K.sisa > 0 ? Math.round(K.sisa) : '')}"></div>
+    ${jenis === 'setoran' && K ? `<div class="mut sm">Belum disetor saat ini: <b>${rp(K.sisa)}</b></div>` : ''}`;
+  openDrawer(`<div class="fld"><label>Tanggal & jam</label><input class="in" id="kT" type="datetime-local" value="${dtLocal(r.tanggal || new Date())}"></div>${isi}
+    <div class="fld"><label>Keterangan</label><input class="in" id="kKet" value="${esc(r.keterangan || '')}" placeholder="opsional"></div>`,
+    { title: (ed ? 'Ubah ' : '') + judul.toLowerCase().replace(/^./, c => c.toUpperCase()), footer: '<button class="btn" data-close>Batal</button><button class="btn pri" id="kOk">Simpan</button>', onOpen: d => {
+      const hitung = () => {
+        if (jenis !== 'beli') return Number($('#kN', d).value) || 0;
+        const k = $('#kP', d).value, j = Number($('#kJ', d).value) || 0, h = Number($('#kH', d).value) || 0, kl = Number($('#kK', d).value) || 0, l = Number($('#kL', d).value) || 0;
+        const tot = j * (h + kl) + l, x = st.find(o => o.k === k);
+        $('#kTot', d).textContent = rp(tot);
+        $('#kRin', d).textContent = `${n(j)} sak × (${rp(h)} + koli ${rp(kl)})${l ? ' + lain ' + rp(l) : ''}${j ? ' = ' + rp(j ? tot / j : 0) + '/sak' : ''}`;
+        $('#kHint', d).innerHTML = x ? `Lebih/kurang gudang saat ini: <b>${n(Math.round(x.lebih / berat(k) * 10) / 10)} sak</b> · stok milik admin: ${n(Math.round((K || hitungKas()).stok[k].kg / berat(k) * 10) / 10)} sak` : '';
+        return tot;
+      };
+      if (jenis === 'beli') {
+        const setH = () => { if (!ed || $('#kP', d).dataset.ch) $('#kH', d).value = Math.round((Number(S.byKode[$('#kP', d).value]?.harga_jual) || 0) * berat($('#kP', d).value)); };
+        if (!ed) setH(); $('#kP', d).onchange = () => { $('#kP', d).dataset.ch = 1; setH(); hitung(); };
+      }
+      $$('input', d).forEach(i => i.oninput = hitung); hitung();
+      $('#kOk', d).onclick = async () => {
+        const nom = hitung(); if (!(nom > 0)) return toast('Isi jumlahnya');
+        const row = { jenis, tahun: S.tahun, kios_id: S.kios, tanggal: fromLocal($('#kT', d).value), nominal: nom, keterangan: $('#kKet', d).value || null };
+        if (jenis === 'beli') { const k = $('#kP', d).value; Object.assign(row, { id_produk: S.byKode[k].id, jumlah: (Number($('#kJ', d).value) || 0) * berat(k), harga_kasir: Number($('#kH', d).value) || 0, koli: Number($('#kK', d).value) || 0, biaya_lain: Number($('#kL', d).value) || 0 }); }
+        const q = ed ? sb.from('kas_admin').update(row).eq('id', r.id).select() : sb.from('kas_admin').insert(row).select();
+        const { data, error } = await q; if (error) return toast(error.message);
+        S.kas = [...S.kas.filter(x => x.id !== r.id), ...data]; toast('Tersimpan'); closeDrawer(); render(true);
+      };
+    } });
+}
+
 function keuangan(el) {
+  if (isKoperasi()) return kasAdmin(el);
   const st = stokProduk(), s = S.set;
   const hsak = k => Number(s['harga_sak_' + k]) || 0;
   const tebus = st.reduce((a, x) => a + (Number(x.pr.stok_awal) + x.masuk + x.lkIn) * Number(x.pr.harga_beli_kg), 0);
@@ -979,6 +1100,7 @@ async function boot(keep) {
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_IN' && !S.loaded) boot(); if (ev === 'SIGNED_OUT') { S.loaded = false; boot(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 boot();
+window.z26S = S;   // untuk pemeriksaan dari konsol
 
 // ===== kelompok tani per kios (admin utama) =====
 function kelolaPoktanKios() {

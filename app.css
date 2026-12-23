@@ -554,3 +554,18 @@ table.bt tr.click{cursor:pointer}table.bt tr.click:active{background:var(--a-sof
 .usr-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.usr-f .in{width:auto;min-width:0}
 .usr-l{display:flex;align-items:center;gap:6px;color:var(--mut)}
 @media (max-width:820px){.kisel{max-width:110px}}
+/* ===== v2.1 kas admin koperasi ===== */
+.kop{display:grid;gap:2px;padding:10px 12px;background:color-mix(in srgb,var(--a,#16a34a) 8%,var(--card))}
+.kop-r{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:4px}.kop-r b{font-variant-numeric:tabular-nums}
+.kop-r.big{margin-top:0}.kop-r.big b{font-size:20px}.kop-r.neg b{color:#d6475a}
+.kop-s{font-size:11.5px;color:var(--mut)}
+.kopl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin:6px 0 2px;padding:6px 8px;border-radius:10px;background:var(--bg2)}.kopl b{color:var(--tx,inherit)}
+.kas-g{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media (min-width:900px){.kas-g{grid-template-columns:1fr 1fr}}
+.kas-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kas-b{background:var(--bg2);border-radius:14px;padding:9px 10px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.kas-b span{font-size:11.5px;color:var(--mut)}.kas-b b{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.kas-b small{font-size:10.5px;color:var(--mut)}
+.kas-b.ok b{color:#1f9d63}.kas-b.neg b{color:#d6475a}.kas-b.warn b{color:#d97706}
+.kas-st{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px}
+.kas-t td{vertical-align:top}
+@media (max-width:520px){.kas-row{grid-template-columns:1fr 1fr}.kas-row .kas-b:last-child{grid-column:span 2}}
