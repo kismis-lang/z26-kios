@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.1', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.1.1', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -859,21 +859,21 @@ function hitungKas() {
   for (const r of S.kas) if (r.jenis === 'beli' && r.id_produk) { const k = S.byId[r.id_produk]?.kode; if (k) ev.push({ t: r.tanggal, k, kg: Number(r.jumlah) || 0, cost: Number(r.nominal) || 0, src: 'beli', ref: r }); }
   const lkTgl = Object.fromEntries(S.lk.map(h => [h.id_lk, h]));
   for (const d of S.dlk) { const k = S.byId[d.id_produk]?.kode, hd = lkTgl[d.id_lk]; if (k && hd) ev.push({ t: hd.tanggal_waktu, k, kg: -(Number(d.jumlah) || 0), rev: Number(d.subtotal) || 0, src: 'luar', ref: hd }); }
-  ev.sort((a, c) => String(a.t).localeCompare(String(c.t)) || (c.kg - a.kg));
+  ev.sort((a, c) => tglWIB(a.t).localeCompare(tglWIB(c.t)) || ((c.kg > 0) - (a.kg > 0)) || String(a.t).localeCompare(String(c.t)));
   // FIFO per pupuk
-  const lots = Object.fromEntries(KODE.map(k => [k, []])), jual = {}; let modal = 0, omzet = 0, hpp = 0, kurangStok = 0;
+  const lots = Object.fromEntries(KODE.map(k => [k, []])), jual = {}, kurang = []; let modal = 0, omzet = 0, hpp = 0, kurangStok = 0;
   for (const e of ev) {
     if (e.kg > 0) { lots[e.k].push({ kg: e.kg, cpk: e.cost / e.kg }); modal += e.cost; continue; }
     let need = -e.kg, c = 0;
     while (need > 1e-9 && lots[e.k].length) { const l = lots[e.k][0], q = Math.min(need, l.kg); c += q * l.cpk; l.kg -= q; need -= q; if (l.kg <= 1e-9) lots[e.k].shift(); }
-    if (need > 1e-9) kurangStok += need;
+    if (need > 1e-9) { kurangStok += need; kurang.push({ e, kg: need }); }
     omzet += e.rev; hpp += c;
     if (e.src === 'luar') { const j = jual[e.ref.id_lk] ||= { hd: e.ref, rev: 0, hpp: 0, kurang: 0 }; j.rev += e.rev; j.hpp += c; j.kurang += need; }
   }
   const stok = Object.fromEntries(KODE.map(k => [k, { kg: lots[k].reduce((a, l) => a + l.kg, 0), nilai: lots[k].reduce((a, l) => a + l.kg * l.cpk, 0) }]));
   const setor = S.kas.filter(r => r.jenis === 'setoran').reduce((a, r) => a + Number(r.nominal), 0);
   const biaya = S.kas.filter(r => r.jenis === 'biaya').reduce((a, r) => a + Number(r.nominal), 0);
-  return { wajib, petani, talang, setor, sisa: wajib - setor, modal, omzet, hpp, biaya, laba: omzet - hpp - biaya, stok, kurangStok, nota, jual: Object.values(jual).sort((a, c) => String(c.hd.tanggal_waktu).localeCompare(String(a.hd.tanggal_waktu))) };
+  return { wajib, petani, talang, setor, sisa: wajib - setor, modal, omzet, hpp, biaya, laba: omzet - hpp - biaya, stok, kurangStok, kurang, nota, jual: Object.values(jual).sort((a, c) => String(c.hd.tanggal_waktu).localeCompare(String(a.hd.tanggal_waktu))) };
 }
 function kasAdmin(el) {
   const K = hitungKas(), adm = isAdmin();
@@ -892,7 +892,9 @@ function kasAdmin(el) {
       <div class="card"><h3>Uang admin</h3>
         <div class="kas-row">${box('Modal barang', rp(K.modal), 'talangan nota + beli barang lebih')}${box('Penjualan luar', rp(K.omzet), 'HPP ' + rp(K.hpp))}${box('Laba bersih', rp(K.laba), K.biaya ? 'setelah biaya ' + rp(K.biaya) : 'urut pembelian (FIFO)', K.laba >= 0 ? 'ok' : 'neg')}</div>
         <div class="kas-st">${KODE.filter(k => K.stok[k].kg > 0.01).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${sk(K.stok[k].kg, k)} sak</b> <small class="mut">modal ${rp(K.stok[k].nilai)}</small></span>`).join('') || '<span class="mut">Stok milik admin kosong</span>'}</div>
-        ${K.kurangStok > 0.01 ? `<div class="nb warn sm">Ada penjualan luar ${n(K.kurangStok)} kg melebihi stok milik admin (modalnya dihitung 0). Catat dulu "Beli barang lebih" bila ada barang lebih di gudang.</div>` : ''}</div>
+        ${K.kurangStok > 0.01 ? `<div class="nb warn sm"><b>Barang milik admin keluar melebihi stok milik admin</b> (modalnya dihitung 0):
+          <ul style="margin:4px 0 0;padding-left:18px">${K.kurang.map(({ e, kg }) => `<li>${tgl(e.t)} · ${NAMA[e.k]} ${n(kg)} kg · ${e.src === 'luar' ? 'penjualan luar ' + esc(e.ref.pembeli || '') : 'nota ' + esc(e.ref.nama_petani) + ' (petani menerima lebih dari input)'}</li>`).join('')}</ul>
+          <span class="mut">Bila memang ada barang lebih di gudang sebelumnya, catat lewat "Beli barang lebih" dengan tanggal lebih awal.</span></div>` : ''}</div>
     </div>
     <div class="card"><div class="sec" style="margin-top:0"><h3>Per nota petani</h3><span class="mut sm">${K.nota.length} nota</span></div>
       <div class="tw"><table class="dn kas-t"><tr><th>Tanggal</th><th>Petani</th><th class="num">Petani bayar</th><th class="num">Setor kasir</th><th class="num">Talangan admin</th><th>Barang admin</th></tr>
