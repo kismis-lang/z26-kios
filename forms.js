@@ -50,16 +50,41 @@ export function parseShot(text, hint) {
   for (const k of KODE) { const i = t.slice(from).search(prodRe[k]); if (i < 0) continue; const seg = t.slice(from + i, from + i + 90); const q = /(\d[\d.,]*)\s*kg/i.exec(seg); if (q) r.items[k] = Number(q[1].replace(/[.,]/g, '')) || 0; }
   return r;
 }
+// baca dengan AI (Cloudflare Workers AI) — lebih akurat; bila gagal, pakai pembaca di peramban (Tesseract)
+const SCAN_AI = 'https://z26-scan.kismis-z26.workers.dev';
+async function kecilkan(file, maxW = 1000) {
+  const img = await createImageBitmap(file); const sc = Math.min(1, maxW / img.width);
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85);
+}
+const kodeProduk = nm => { const t = String(nm || '').toLowerCase(); return /urea/.test(t) ? 'urea' : /phonska|npk/.test(t) ? 'phonska' : /organik/.test(t) ? 'organik' : /\bza\b|amonium|ammonium/.test(t) ? 'za' : null; };
+async function scanAI(file, onStatus) {
+  onStatus('Menyiapkan gambar…'); const gambar = await kecilkan(file);
+  const { data: { session } } = await sb.auth.getSession(); if (!session) throw new Error('Belum login');
+  onStatus('AI sedang membaca…');
+  const res = await fetch(SCAN_AI, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ gambar }) });
+  const j = await res.json().catch(() => ({})); if (!res.ok || !j.data) throw new Error(j.error || 'AI tidak menjawab');
+  const d = j.data, r = { items: {}, ai: j.model };
+  const no = String(d.no_pesanan || '').trim().replace(/^#/, '').replace(/\s+/g, '').replace(/\//g, '\\'); if (/^[0-9A-Za-z]{4,8}\\[0-9A-Za-z]{4,8}$/.test(no)) r.no = no.toUpperCase();
+  const nik = String(d.nik || '').replace(/\D/g, ''); if (nik.length === 16) r.nik = nik;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d.tanggal || '')) r.tgl = d.tanggal + 'T' + (/^\d{1,2}[:.]\d{2}$/.test(d.jam || '') ? d.jam.replace('.', ':').padStart(5, '0') : '08:00');
+  r.langsung = /langsung/i.test(d.metode || '');
+  const kom = /(jagung|padi|tebu)/i.exec(d.komoditas || ''); if (kom) r.kom = kom[1].toLowerCase();
+  for (const p of d.produk || []) { const k = kodeProduk(p.nama), kg = Number(String(p.kg ?? '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.')); if (k && kg > 0) r.items[k] = (r.items[k] || 0) + kg; }
+  r.nama = d.nama || ''; r.total = Number(d.total) || 0;
+  return r;
+}
 export async function scanShot(file, onStatus) {
-  onStatus('Memuat pembaca gambar…'); const T = await loadTess();
-  onStatus('Membaca gambar…'); const w = await T.createWorker('eng');
-  try {
-    const { data } = await w.recognize(file);
-    const hint = lsGet('noPref', '') || (S.pen.find(x => NO_RE.test(x.no_pesanan)) || {}).no_pesanan || '';
-    const r = parseShot(data.text || '', hint); r.raw = data.text;
-    if (r.no) { const pred = nextNo(); if (pred && canon(pred) === canon(r.no)) r.no = pred; } // samakan huruf O/0, I/1 yang sering tertukar
-    return r;
-  } finally { await w.terminate(); }
+  let r;
+  try { r = await scanAI(file, onStatus); }
+  catch (e) {
+    onStatus('AI gagal (' + e.message + '), memakai pembaca biasa…');
+    const T = await loadTess(); const w = await T.createWorker('eng');
+    try { const { data } = await w.recognize(file); const hint = lsGet('noPref', '') || (S.pen.find(x => NO_RE.test(x.no_pesanan)) || {}).no_pesanan || ''; r = parseShot(data.text || '', hint); r.raw = data.text; }
+    finally { await w.terminate(); }
+  }
+  if (r.no) { const pred = nextNo(); if (pred && canon(pred) === canon(r.no)) r.no = pred; } // samakan huruf O/0, I/1 yang sering tertukar
+  return r;
 }
 
 // pindahkan status buka/tutup daftar riwayat ke nomor baru
@@ -126,7 +151,7 @@ export function openJual(rec, edit) {
         }
         if (cur) { initPicks(); if (r.langsung && !picks.length) picks.push({ tgl: r.tgl || dtLocal(), auto: true, am: Object.fromEntries(KODE.map(k => [k, r.items[k] || 0])) }); }
         render();
-        const s2 = $('#jScanSt', $('#drawer')); if (s2) s2.textContent = cur ? `Terbaca${r.no ? ': ' + r.no : ''}. Periksa lagi sebelum menyimpan.` : 'Petani dengan NIK ' + (r.nik || '?') + ' belum ditemukan / pilih manual.';
+        const s2 = $('#jScanSt', $('#drawer')); if (s2) s2.textContent = cur ? `${r.ai ? 'Dibaca AI' : 'Terbaca'}${r.no ? ': ' + r.no : ''}. Periksa lagi sebelum menyimpan.` : 'Petani dengan NIK ' + (r.nik || '?') + ' belum ditemukan / pilih manual.';
       } catch (er) { st.textContent = er.message; }
     };
     if (!cur) return wirePicker(d, 'jPk', p => { cur = p; picks = null; render(); });
