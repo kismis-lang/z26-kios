@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.3.2', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.3.3', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -515,18 +515,33 @@ function penjualan(el) {
 // ===== belum ambil / belum input =====
 function belum(el) {
   const tab = F.bs || 'ba'; F.bs = tab;
+  F.bk = F.bk || []; F.bSort = F.bSort || '';
+  // filter pupuk & urutan (berlaku untuk kedua tab)
+  const fk = F.bk, kgOf = o => (fk.length ? fk : KODE).reduce((a, k) => a + (o[k] || 0), 0);
+  const saring = (list, f) => {
+    let r = list.filter(x => sum(f(x)) > 0);
+    if (fk.length) r = r.filter(x => F.bAll ? fk.every(k => f(x)[k] > 0) : fk.some(k => f(x)[k] > 0));
+    if (F.bSort === 'kg') r = [...r].sort((a, b) => kgOf(f(b)) - kgOf(f(a)));
+    return r;
+  };
+  const totBar = (r, f) => { const t = {}; KODE.forEach(k => t[k] = r.reduce((a, x) => a + (f(x)[k] || 0), 0));
+    return `<div class="card sm" style="padding:8px 10px;margin-bottom:8px"><b>${n(r.length)}</b> ${tab === 'ba' ? 'nota' : 'data petani'} &nbsp; ${KODE.filter(k => t[k] > 0 && (!fk.length || fk.includes(k))).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(t[k])}</b> kg <span class="mut">(${n(sak(t[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ')}</div>`; };
+  const adaK = KODE.filter(k => (tab === 'ba' ? S.pen.some(x => x.ba[k] > 0) : S.petani.some(x => x.bi[k] > 0)));
+  const filt = `<div class="bar" style="flex-wrap:wrap">${adaK.map(k => `<span class="chip c-${k} ${fk.includes(k) ? 'on' : ''}" data-bk="${k}"><i class="dot"></i>${NAMA[k]}</span>`).join('')}
+    ${fk.length > 1 ? `<label class="sm" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="bAll" ${F.bAll ? 'checked' : ''}> harus ada semua</label>` : ''}
+    <span style="flex:1"></span><select class="in sm-in" id="bSort" style="max-width:170px"><option value="">Urut: ${tab === 'ba' ? 'terbaru' : 'nama'}</option><option value="kg" ${F.bSort === 'kg' ? 'selected' : ''}>Urut: terbanyak</option></select></div>`;
   let body = '';
   if (tab === 'ba') {
-    const r = S.pen.filter(s => sum(s.ba) > 0);
+    const r = saring(S.pen, s => s.ba);
     body = `<p class="mut sm">Rencana yang diberikan ke petani dikurangi yang sudah diambil. Tambah pengambilan kapan saja (tanggal & jam berbeda).</p>
-    <div class="card list">${r.map(s => `<div class="li" data-no="${esc(s.no_pesanan)}"><div class="av">${esc(ini(s.nama_petani))}</div><div class="grow"><div class="t b">${esc(s.nama_petani)} <span class="mut sm">· ${esc(s.komoditas)} · ${esc(s.nama_poktan)}</span></div><div class="mut sm t">${esc(s.no_pesanan)} · ${tgl(s.tanggal_waktu)}</div>
+    ${filt}${totBar(r, s => s.ba)}<div class="card list">${r.map(s => `<div class="li" data-no="${esc(s.no_pesanan)}"><div class="av">${esc(ini(s.nama_petani))}</div><div class="grow"><div class="t b">${esc(s.nama_petani)} <span class="mut sm">· ${esc(s.komoditas)} · ${esc(s.nama_poktan)}</span></div><div class="mut sm t">${esc(s.no_pesanan)} · ${tgl(s.tanggal_waktu)}</div>
       <div class="sm">${KODE.filter(k => s.ba[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(s.ba[k])}</b> kg <span class="mut">(${n(sak(s.ba[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ')}</div></div>
       <button class="btn sm pri" data-ambil="${esc(s.no_pesanan)}">${I.truck} Ambil</button></div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diambil.</span>'}</div>`;
   } else {
-    const r = S.petani.filter(p => sum(p.bi) > 0);
+    const r = saring(S.petani, p => p.bi);
     body = `<p class="mut sm">Petani yang sudah mengambil barang tetapi belum diinput di aplikasi pupuk resmi. Saat penjualannya diinput, centang "Sudah mengambil sebelum diinput" agar otomatis pindah.</p>
     <div class="bar"><button class="btn sm pri" id="biAdd">${I.plus} Catat ambil sebelum input</button></div>
-    <div class="card list">${r.map(p => `<div class="li" data-pid="${p.id_data}"><div class="av">${esc(ini(p.nama))}</div><div class="grow"><div class="t b">${esc(p.nama)} <span class="mut sm">· ${esc(p.komoditas)} · ${esc(p.poktan)}</span></div>
+    ${filt}${totBar(r, p => p.bi)}<div class="card list">${r.map(p => `<div class="li" data-pid="${p.id_data}"><div class="av">${esc(ini(p.nama))}</div><div class="grow"><div class="t b">${esc(p.nama)} <span class="mut sm">· ${esc(p.komoditas)} · ${esc(p.poktan)}</span></div>
       <div class="sm">${KODE.filter(k => p.bi[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(p.bi[k])}</b> kg <span class="mut">(${n(sak(p.bi[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ')}</div>
       <div class="sm bfl">${bfList(p.id_data).map(bfItem).join('')}</div></div>
       <button class="btn sm pri" data-jual="${p.id_data}">${I.plus} Input</button></div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diinput.</span>'}</div>`;
@@ -534,6 +549,9 @@ function belum(el) {
   el.innerHTML = `<div class="bar"><h2 style="flex:1">Belum ambil / belum input</h2></div>
     <div class="bar"><span class="chip ${tab === 'ba' ? 'on' : ''}" data-t="ba">Belum ambil</span><span class="chip ${tab === 'bi' ? 'on' : ''}" data-t="bi">Belum input</span></div>${body}`;
   $$('[data-t]', el).forEach(c => c.onclick = () => { F.bs = c.dataset.t; belum(el); });
+  $$('[data-bk]', el).forEach(c => c.onclick = () => { const k = c.dataset.bk; F.bk = F.bk.includes(k) ? F.bk.filter(x => x !== k) : [...F.bk, k]; belum(el); });
+  const ba = $('#bAll'); if (ba) ba.onchange = () => { F.bAll = ba.checked; belum(el); };
+  $('#bSort').onchange = e => { F.bSort = e.target.value; belum(el); };
   $$('[data-ambil]', el).forEach(b => b.onclick = e => { e.stopPropagation(); openAmbil(b.dataset.ambil); });
   $$('[data-jual]', el).forEach(b => b.onclick = e => { e.stopPropagation(); openJual(S.pid[b.dataset.jual]); });
   $$('.li[data-pid]', el).forEach(c => c.onclick = () => hooks.openNik(S.pid[c.dataset.pid].nik || 'id' + c.dataset.pid));
