@@ -569,3 +569,8 @@ table.bt tr.click{cursor:pointer}table.bt tr.click:active{background:var(--a-sof
 .kas-st{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px}
 .kas-t td{vertical-align:top}
 @media (max-width:520px){.kas-row{grid-template-columns:1fr 1fr}.kas-row .kas-b:last-child{grid-column:span 2}}
+/* ===== v2.3 impor rekap ===== */
+.rk-o{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0;font-size:13px}.rk-o label{display:flex;gap:6px;align-items:center}
+.rk-list{display:grid}.rk{display:flex;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.rk:last-child{border-bottom:0}
+.rk.ada{opacity:.55}.rk-c{padding-top:3px}.rk-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.rk-p{display:flex;flex-wrap:wrap;gap:2px 10px;margin:2px 0 4px}
+.rk select{max-width:100%}

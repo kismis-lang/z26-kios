@@ -15,6 +15,11 @@ Aturan:
 - produk: setiap baris produk dengan beratnya dalam kg (angka saja, tanpa titik ribuan), harga = HET per kg, subtotal dalam rupiah (angka saja).
 - total dalam rupiah (angka saja). Kosongkan ("" atau 0) bila tidak terlihat. Jangan menebak.`;
 
+const PERINTAH_REKAP = `Ini screenshot daftar "Rekap Penyaluran - Rincian Penyaluran" dari aplikasi pupuk bersubsidi Indonesia (i-Pubers). Setiap kartu berisi: NIK (16 digit), nama petani, jam & tanggal (contoh "16.51 • 24 Des 2026"), daftar pupuk (contoh "NPKP 90 KG, ORGR 12 KG, UN46 75 KG"), no. pesanan (contoh S0CFJ1\\H004LC) dan nama kelompok tani.
+Baca SEMUA kartu yang terlihat dari atas ke bawah. Jawab HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
+{"transaksi":[{"nik":"","nama":"","tanggal":"YYYY-MM-DD","jam":"HH:MM","no_pesanan":"","poktan":"","pupuk":[{"kode":"","kg":0}]}]}
+Aturan: salin no_pesanan persis termasuk garis miring terbalik "\\" (huruf O dan angka 0 dibedakan: 6 karakter pertama kode kios, mis. S0CFJ1). kode pupuk salin apa adanya (NPKP, ORGR, UN46, ZA, dll), kg angka saja. Lewati kartu yang terpotong sehingga no_pesanan atau NIK tidak terbaca lengkap. Jangan menebak.`;
+
 const cors = o => ({ 'Access-Control-Allow-Origin': ASAL.includes(o) ? o : ASAL[0], 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin' });
 const json = (o, data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...cors(o) } });
 
@@ -42,14 +47,14 @@ export default {
     const pr = p.ok ? await p.json() : [];
     if (pr[0]?.status !== 'approved') return json(o, { error: 'Akun belum disetujui' }, 403);
 
-    const { gambar } = await req.json().catch(() => ({}));
+    const { gambar, jenis } = await req.json().catch(() => ({}));
     if (!gambar || !/^data:image\/(jpeg|png|webp);base64,/.test(gambar) || gambar.length > 4e6) return json(o, { error: 'Gambar tidak valid' }, 400);
     let galat = '';
     for (const m of MODEL) {
       try {
         const r = await env.AI.run(m, {
-          messages: [{ role: 'user', content: [{ type: 'text', text: PERINTAH }, { type: 'image_url', image_url: { url: gambar } }] }],
-          max_tokens: 900, temperature: 0, ...(m.includes('qwen') ? { reasoning_effort: 'low' } : {}),
+          messages: [{ role: 'user', content: [{ type: 'text', text: jenis === 'rekap' ? PERINTAH_REKAP : PERINTAH }, { type: 'image_url', image_url: { url: gambar } }] }],
+          max_tokens: jenis === 'rekap' ? 4000 : 900, temperature: 0, ...(m.includes('qwen') ? { reasoning_effort: 'low' } : {}),
         });
         return json(o, { model: m, data: ambilJSON(teks(r)) });
       } catch (e) { galat = String(e.message || e); }

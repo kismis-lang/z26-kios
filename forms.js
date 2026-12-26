@@ -556,3 +556,97 @@ export function openHitung() {
       }
     });
 }
+
+// ===== impor penjualan dari screenshot "Rekap Penyaluran > Rincian Penyaluran" =====
+// Komoditas tidak ada di rekap: dipilih urut Padi → Jagung → lainnya, yang sisa kuotanya cukup (dihitung berurutan dari transaksi terlama).
+const URUT_KOM = k => /padi/i.test(k || '') ? 0 : /jagung/i.test(k || '') ? 1 : 2;
+export function openImporRekap() {
+  if (!isAdmin()) return toast('Hanya admin');
+  let rows = [], opsi = { rc: true, ambil: true };
+  const baca = async (files, st) => {
+    const { data: { session } } = await sb.auth.getSession(); if (!session) throw new Error('Belum login');
+    const hasil = [];
+    for (let i = 0; i < files.length; i++) {
+      st(`AI membaca gambar ${i + 1} dari ${files.length}…`);
+      const gambar = await kecilkan(files[i], 900);
+      const res = await fetch(SCAN_AI, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ gambar, jenis: 'rekap' }) });
+      const j = await res.json().catch(() => ({})); if (!res.ok || !j.data) throw new Error(j.error || 'AI tidak menjawab');
+      hasil.push(...(j.data.transaksi || []));
+    }
+    return hasil;
+  };
+  const PREF = ((S.pen.find(x => NO_RE.test(x.no_pesanan)) || {}).no_pesanan || '').split('\\')[0];
+  const susun = list => {
+    const seen = new Set(), out = [];
+    for (const t of list) {
+      const no = String(t.no_pesanan || '').trim().replace(/^#/, '').replace(/\s+/g, '').replace(/\//g, '\\').toUpperCase();
+      const nik = String(t.nik || '').replace(/\D/g, '');
+      if (!no || seen.has(no)) continue; seen.add(no);
+      { const [pf, sf] = no.split('\\'); if (pf && sf && PREF && pf !== PREF && canon(pf) === canon(PREF)) t._no = PREF + '\\' + sf; }
+      const items = {}; for (const p of t.pupuk || []) { const k = kodeProduk(p.kode) || (/^UN/i.test(p.kode) ? 'urea' : /^NPK/i.test(p.kode) ? 'phonska' : /^ORG/i.test(p.kode) ? 'organik' : null); const kg = Number(String(p.kg ?? '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.')); if (k && kg > 0) items[k] = (items[k] || 0) + kg; }
+      const tgl = /^\d{4}-\d{2}-\d{2}$/.test(t.tanggal || '') ? t.tanggal + 'T' + (/^\d{1,2}[:.]\d{2}$/.test(t.jam || '') ? t.jam.replace('.', ':').padStart(5, '0') : '08:00') : '';
+      out.push({ no: t._no || no, nik, nama: t.nama || '', poktan: t.poktan || '', tgl, items, pilih: true });
+    }
+    // terlama dulu, supaya sisa kuota dihitung berurutan
+    out.sort((a, b) => (a.tgl + a.no).localeCompare(b.tgl + b.no));
+    const sisa = {};   // id_data -> sisa kuota berjalan
+    for (const r of out) {
+      if (S.sale[r.no]) { r.status = 'ada'; r.pilih = false; continue; }
+      if (r.nik.length !== 16) { r.status = 'nik'; r.pilih = false; continue; }
+      let cand = (S.byNik[r.nik] || []).filter(p => !p.pindah);
+      const sp = cand.filter(p => (p.poktan || '').toLowerCase() === r.poktan.toLowerCase()); if (sp.length) cand = sp;
+      if (!cand.length) { r.status = 'petani'; r.pilih = false; continue; }
+      cand.sort((a, b) => URUT_KOM(a.komoditas) - URUT_KOM(b.komoditas));
+      r.cand = cand;
+      for (const p of cand) sisa[p.id_data] ||= Object.fromEntries(KODE.map(k => [k, p.q[k] - p.in[k]]));
+      const cukup = p => KODE.every(k => !(r.items[k] > 0) || sisa[p.id_data][k] >= r.items[k] - 1e-9);
+      const p = cand.find(cukup);
+      r.id = (p || cand[0]).id_data; r.status = p ? 'ok' : 'kuota';
+      if (!S.pid[r.id].pindah) for (const k of KODE) sisa[r.id][k] -= r.items[k] || 0;
+      r.bf = sum(S.pid[r.id].bi) > 0;
+    }
+    return out.reverse();   // tampil terbaru di atas
+  };
+  const ST = { ok: ['ok', 'siap'], kuota: ['bad', 'melebihi sisa kuota'], ada: ['mut', 'sudah ada'], nik: ['bad', 'NIK tidak terbaca'], petani: ['bad', 'petani tidak ditemukan'] };
+  const pupuk = it => KODE.filter(k => it[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} ${n(it[k])}</span>`).join(' ');
+  const tabel = () => rows.length ? `<div class="mut sm" style="margin:4px 0 8px">${rows.filter(r => r.status === 'ok').length} siap · ${rows.filter(r => r.status === 'ada').length} sudah ada · ${rows.filter(r => !['ok', 'ada'].includes(r.status)).length} perlu dicek</div>
+    <div class="rk-list">${rows.map((r, i) => `<div class="rk ${r.status}"><label class="rk-c"><input type="checkbox" data-rp="${i}" ${r.pilih ? 'checked' : ''} ${['ada', 'nik', 'petani'].includes(r.status) ? 'disabled' : ''}></label>
+      <div class="grow"><div class="rk-h"><b>${esc(S.pid[r.id]?.nama || r.nama)}</b><span class="tag ${ST[r.status][0]}">${ST[r.status][1]}</span>${r.bf ? '<span class="tag warn">ada belum input</span>' : ''}</div>
+        <div class="mut sm">${esc(r.no)} · ${r.tgl ? tglJam(r.tgl + ':00+07:00') : '-'} · ${esc(r.poktan)}</div>
+        <div class="sm rk-p">${pupuk(r.items)}</div>
+        ${r.cand ? `<select class="in sm-in" data-rk="${i}">${r.cand.map(p => `<option value="${p.id_data}" ${p.id_data === r.id ? 'selected' : ''}>${esc(p.komoditas || '-')} · sisa ${KODE.filter(k => p.q[k] > 0).map(k => NAMA[k][0] + ' ' + n(p.q[k] - p.in[k])).join(', ')}</option>`).join('')}</select>` : ''}</div></div>`).join('')}</div>` : '';
+  openDrawer(`<p class="mut sm">Pilih screenshot <b>Rekap Penyaluran → Rincian Penyaluran</b> (boleh beberapa). Komoditas dipilih otomatis: Padi dulu, lalu Jagung, yang sisa kuotanya cukup. Periksa sebelum menyimpan.</p>
+    <label class="btn" style="cursor:pointer">${I.camera} Pilih screenshot<input type="file" accept="image/*" multiple id="rkF" hidden></label> <span class="sm mut" id="rkSt"></span>
+    <div class="rk-o"><label><input type="checkbox" id="rkRc" checked> Rencana = input</label><label><input type="checkbox" id="rkAm" checked> Langsung diambil saat transaksi</label></div>
+    <div id="rkT"></div>`,
+    {
+      title: 'Impor dari rekap penyaluran', footer: '<button class="btn" data-close>Batal</button><button class="btn pri" id="rkOk" disabled>Simpan</button>', onOpen: d => {
+        const gambar = () => {
+          $('#rkT', d).innerHTML = tabel(); const n2 = rows.filter(r => r.pilih).length; $('#rkOk', d).disabled = !n2; $('#rkOk', d).textContent = n2 ? `Simpan ${n2} transaksi` : 'Simpan';
+          $$('[data-rp]', d).forEach(c => c.onchange = () => { rows[c.dataset.rp].pilih = c.checked; gambar(); });
+          $$('[data-rk]', d).forEach(s => s.onchange = () => { const r = rows[s.dataset.rk]; r.id = Number(s.value); r.status = 'ok'; r.bf = sum(S.pid[r.id].bi) > 0; gambar(); });
+        };
+        $('#rkRc', d).onchange = e => opsi.rc = e.target.checked; $('#rkAm', d).onchange = e => opsi.ambil = e.target.checked;
+        $('#rkF', d).onchange = async e => {
+          const fs = [...e.target.files]; if (!fs.length) return; const st = t => $('#rkSt', d).textContent = t;
+          try { rows = susun(await baca(fs, st)); st(`${rows.length} transaksi terbaca.`); gambar(); } catch (er) { st('Gagal: ' + er.message); }
+        };
+        $('#rkOk', d).onclick = async () => {
+          const pil = rows.filter(r => r.pilih).reverse(); if (!pil.length) return;
+          if (pil.some(r => r.status === 'kuota') && !confirm('Ada transaksi yang melebihi sisa kuota. Tetap simpan?')) return;
+          const b = $('#rkOk', d); b.disabled = true; let ok = 0, gagal = [];
+          for (const r of pil) {
+            b.textContent = `Menyimpan ${ok + gagal.length + 1}/${pil.length}…`;
+            const tg = fromLocal(r.tgl);
+            const items = KODE.filter(k => r.items[k] > 0).map(k => ({ id_produk: S.byKode[k].id, inp: r.items[k], rc: opsi.rc ? r.items[k] : 0 }));
+            const picks = opsi.rc && opsi.ambil ? [{ tgl: tg, ...Object.fromEntries(KODE.map(k => [k, r.items[k] || 0])) }] : [];
+            const { error } = await sb.rpc('simpan_penjualan2', { p: { no: r.no, kios: S.kios, id_data: r.id, tanggal: tg, ket: 'impor rekap', items, picks } });
+            if (error) gagal.push(r.no + ': ' + error.message); else { ok++; r.status = 'ada'; r.pilih = false; }
+          }
+          toast(`${ok} transaksi tersimpan${gagal.length ? ', ' + gagal.length + ' gagal' : ''}`);
+          if (gagal.length) { alert('Gagal disimpan:\n' + gagal.join('\n')); b.disabled = false; gambar(); }
+          await done(); if (!gagal.length) closeDrawer();
+        };
+      }
+    });
+}

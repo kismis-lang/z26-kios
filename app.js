@@ -1,7 +1,7 @@
 import { $, $$, esc, n, rp, KODE, NAMA, tgl, tglJam, ini, pct, uid, toast, I, lsGet, lsSet, debounce, tglWIB, sak, jam, dtLocal, fromLocal } from './util.js';
 import { sb, S, loadProfile, loadAll, reloadTx, loadTahun, isMgr, isAdmin, isSuper, bisaPindahKios, namaKios, isKoperasi, uangNota, hargaNota, all, ringkasHariIni, totalBelum, stokProduk, perPoktan, penjualan14Hari, sum, z } from './data.js';
 import { hooks, nav, openDrawer, closeDrawer, isDrawerOpen, barHtml, lbar, berat, kgSak } from './ui.js';
-import { hapusSale, hapusBf, openJual, openSale, openAmbil, openBelumInput, openPetaniForm, openDptForm, cetakNota, openHitung } from './forms.js';
+import { hapusSale, hapusBf, openJual, openSale, openAmbil, openBelumInput, openPetaniForm, openDptForm, cetakNota, openHitung, openImporRekap } from './forms.js';
 import { exportPetani, exportPenjualan, openImportPetani } from './xls.js';
 import { openImporBerkas, bukaBerkas, unggahStok } from './berkas.js';
 
@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.2.1', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.3', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -501,12 +501,12 @@ function penjualan(el) {
   const lim = days === 'all' ? '' : tglWIB(new Date(Date.now() - (Number(days) - 1) * 864e5));
   const r = S.pen.filter(x => (!q || (x.nama_petani || '').toLowerCase().includes(q) || (x.nik || '').includes(q) || x.no_pesanan.toLowerCase().includes(q)) && (!lim || tglWIB(x.tanggal_waktu) >= lim));
   const tot = r.reduce((a, b) => a + Number(b.total_harga), 0), inp = z(); r.forEach(s => KODE.forEach(k => inp[k] += s.in[k]));
-  el.innerHTML = `<div class="bar"><h2 style="flex:1">Penjualan</h2><button class="btn sm" id="xEx">${I.download} Ekspor</button><button class="btn pri" id="add">${I.plus} Tambah</button></div>
+  el.innerHTML = `<div class="bar"><h2 style="flex:1">Penjualan</h2><button class="btn sm" id="xEx">${I.download} Ekspor</button>${isAdmin() ? `<button class="btn sm" id="rkImp">${I.camera} Impor rekap</button>` : ''}<button class="btn pri" id="add">${I.plus} Tambah</button></div>
     <div class="bar"><input class="in sm-in" style="max-width:240px" id="pq" placeholder="Cari nama / NIK / no. pesanan" value="${esc(F.pq)}">${[['1', 'Hari ini'], ['7', '7 hari'], ['30', '30 hari'], ['all', 'Semua']].map(([k, l]) => `<span class="chip ${days === k ? 'on' : ''}" data-d="${k}">${l}</span>`).join('')}</div>
     <div class="grid g4" style="margin-bottom:12px">${kpi('Transaksi', n(r.length), I.cart)}${kpi('Omzet (dari input)', rp(tot), I.money)}${kpiLines('Input', I.box, inp, '', 'penjualan').replace('click', '')}</div>
     <div class="card list">${r.slice(0, 150).map(saleRow).join('') || '<span class="mut">Tidak ada penjualan</span>'}
       ${r.length > 150 ? `<div class="mut sm c" style="padding:8px">Menampilkan 150 terbaru dari ${n(r.length)}. Persempit dengan filter.</div>` : ''}</div>`;
-  $('#add').onclick = () => openJual(); $('#xEx').onclick = exportPenjualan;
+  $('#add').onclick = () => openJual(); $('#xEx').onclick = exportPenjualan; const rk = $('#rkImp'); if (rk) rk.onclick = openImporRekap;
   $('#pq').oninput = debounce(e => { F.pq = e.target.value; penjualan(el); const i = $('#pq'); i.focus(); i.setSelectionRange(F.pq.length, F.pq.length); });
   $$('[data-d]', el).forEach(c => c.onclick = () => { F.pr = c.dataset.d; penjualan(el); });
   wireCommon(el);
