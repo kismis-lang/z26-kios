@@ -136,7 +136,9 @@ export function compute() {
   for (const p of Object.values(P)) for (const k of KODE) { p.sisa[k] = p.q[k] - p.in[k]; p.kios[k] = p.in[k] - p.rc[k]; }
   S.pid = P; S.sale = SL;
   S.petani = Object.values(P);
-  S.penAll = Object.values(SL).sort((a, b) => String(b.tanggal_waktu).localeCompare(String(a.tanggal_waktu)));
+  // terbaru di atas; bila jam & menitnya sama, urut no. pesanan (yang terakhir di atas)
+  const menit = t => { const d = new Date(t); return isNaN(d) ? String(t || '') : d.toISOString().slice(0, 16); }, noUrut = t => String(t || '').split('\\').pop();
+  S.penAll = Object.values(SL).sort((a, b) => menit(b.tanggal_waktu).localeCompare(menit(a.tanggal_waktu)) || (noUrut(b.no_pesanan) > noUrut(a.no_pesanan) ? 1 : noUrut(b.no_pesanan) < noUrut(a.no_pesanan) ? -1 : 0));
   S.pen = S.penAll.filter(s => s.mine);
   S.kgK = S.kg.filter(mine); S.bfK = S.bf.filter(mine); S.detK = S.det.filter(r => SL[r.no_pesanan]?.mine); S.ambK = S.amb.filter(r => SL[r.no_pesanan]?.mine);
   S.byNik = {};
