@@ -562,7 +562,7 @@ export function openHitung() {
 const URUT_KOM = k => /padi/i.test(k || '') ? 0 : /jagung/i.test(k || '') ? 1 : 2;
 export function openImporRekap() {
   if (!isAdmin()) return toast('Hanya admin');
-  let rows = [], opsi = { rc: true, ambil: true };
+  let rows = [], opsi = { rc: false, ambil: false };
   const baca = async (files, st) => {
     const { data: { session } } = await sb.auth.getSession(); if (!session) throw new Error('Belum login');
     const hasil = [];
@@ -617,7 +617,7 @@ export function openImporRekap() {
         ${r.cand ? `<select class="in sm-in" data-rk="${i}">${r.cand.map(p => `<option value="${p.id_data}" ${p.id_data === r.id ? 'selected' : ''}>${esc(p.komoditas || '-')} · sisa ${KODE.filter(k => p.q[k] > 0).map(k => NAMA[k][0] + ' ' + n(p.q[k] - p.in[k])).join(', ')}</option>`).join('')}</select>` : ''}</div></div>`).join('')}</div>` : '';
   openDrawer(`<p class="mut sm">Pilih screenshot <b>Rekap Penyaluran → Rincian Penyaluran</b> (boleh beberapa). Komoditas dipilih otomatis: Padi dulu, lalu Jagung, yang sisa kuotanya cukup. Periksa sebelum menyimpan.</p>
     <label class="btn" style="cursor:pointer">${I.camera} Pilih screenshot<input type="file" accept="image/*" multiple id="rkF" hidden></label> <span class="sm mut" id="rkSt"></span>
-    <div class="rk-o"><label><input type="checkbox" id="rkRc" checked> Rencana = input</label><label><input type="checkbox" id="rkAm" checked> Langsung diambil saat transaksi</label></div>
+    <div class="rk-o"><label><input type="checkbox" id="rkRc"> Isi rencana = input</label><label><input type="checkbox" id="rkAm"> Langsung diambil saat transaksi</label><span class="mut">Bila tidak dicentang, hanya input i-pubers yang disimpan; rencana & pengambilan diisi nanti.</span></div>
     <div id="rkT"></div>`,
     {
       title: 'Impor dari rekap penyaluran', footer: '<button class="btn" data-close>Batal</button><button class="btn pri" id="rkOk" disabled>Simpan</button>', onOpen: d => {
