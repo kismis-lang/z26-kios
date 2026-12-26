@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.3.4', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.3.5', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -532,11 +532,16 @@ function belum(el) {
     <span style="flex:1"></span><select class="in sm-in" id="bSort" style="max-width:170px"><option value="">Urut: ${tab === 'ba' ? 'terbaru' : 'nama'}</option><option value="kg" ${F.bSort === 'kg' ? 'selected' : ''}>Urut: terbanyak</option></select></div>`;
   let body = '';
   if (tab === 'ba') {
-    const r = saring(S.pen, s => s.ba);
+    // dikelompokkan per NIK: satu baris per petani, rincian per nota di bawahnya
+    const grp = new Map();
+    S.pen.filter(x => sum(x.ba) > 0).forEach(x => { const key = x.nik || S.pid[x.id_data]?.nik || 'id' + x.id_data; if (!grp.has(key)) grp.set(key, { key, nama: x.nama_petani, poktan: new Set(), rows: [], ba: z() }); const g = grp.get(key); g.rows.push(x); g.poktan.add(x.nama_poktan); KODE.forEach(k => g.ba[k] += x.ba[k] || 0); });
+    const r = saring([...grp.values()], g => g.ba);
+    const jml = o => KODE.filter(k => o[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(o[k])}</b> kg <span class="mut">(${n(sak(o[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ');
     body = `<p class="mut sm">Rencana yang diberikan ke petani dikurangi yang sudah diambil. Tambah pengambilan kapan saja (tanggal & jam berbeda).</p>
-    ${filt}${totBar(r, s => s.ba)}<div class="card list">${r.map(s => `<div class="li" data-no="${esc(s.no_pesanan)}"><div class="av">${esc(ini(s.nama_petani))}</div><div class="grow"><div class="t b">${esc(s.nama_petani)} <span class="mut sm">· ${esc(s.komoditas)} · ${esc(s.nama_poktan)}</span></div><div class="mut sm t">${esc(s.no_pesanan)} · ${tgl(s.tanggal_waktu)}</div>
-      <div class="sm">${KODE.filter(k => s.ba[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(s.ba[k])}</b> kg <span class="mut">(${n(sak(s.ba[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ')}</div></div>
-      <button class="btn sm pri" data-ambil="${esc(s.no_pesanan)}">${I.truck} Ambil</button></div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diambil.</span>'}</div>`;
+    ${filt}${totBar(r, g => g.ba).replace(' nota', ' petani')}<div class="card list">${r.map(g => `<div class="li bigrp" data-gnik="${esc(g.key)}" style="display:block"><div style="display:flex;gap:10px;align-items:flex-start"><div class="av">${esc(ini(g.nama))}</div><div class="grow"><div class="t b">${esc(g.nama)} <span class="mut sm">· ${esc([...g.poktan].join(', '))}${g.rows.length > 1 ? ` · ${g.rows.length} nota` : ''}</span></div>
+      <div class="sm">${jml(g.ba)}</div></div></div>
+      ${g.rows.map(x => `<div class="bisub" data-no="${esc(x.no_pesanan)}" style="margin:6px 0 0 46px;padding:6px 0 0;border-top:1px dashed var(--line,#3334);cursor:pointer"><div style="display:flex;gap:8px;align-items:center"><div class="grow"><div class="sm"><b>${esc(x.komoditas)}</b> <span class="mut">· ${esc(x.no_pesanan)} · ${tgl(x.tanggal_waktu)}${g.poktan.size > 1 ? ' · ' + esc(x.nama_poktan) : ''}</span></div>
+        ${g.rows.length > 1 ? `<div class="sm">${jml(x.ba)}</div>` : ''}</div><button class="btn xs pri" data-ambil="${esc(x.no_pesanan)}">${I.truck} Ambil</button></div></div>`).join('')}</div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diambil.</span>'}</div>`;
   } else {
     // dikelompokkan per NIK: satu baris per petani, rincian per komoditas di bawahnya
     const grp = new Map();
@@ -561,6 +566,7 @@ function belum(el) {
   $$('.li[data-pid]', el).forEach(c => c.onclick = () => hooks.openNik(S.pid[c.dataset.pid].nik || 'id' + c.dataset.pid));
   $$('.li[data-gnik]', el).forEach(c => c.onclick = e => { if (e.target.closest('button,a,input,label')) return; hooks.openNik(c.dataset.gnik); });
   $$('.li[data-no]', el).forEach(c => c.onclick = () => openSale(c.dataset.no));
+  $$('.bisub[data-no]', el).forEach(c => c.onclick = e => { if (e.target.closest('button')) return; e.stopPropagation(); openSale(c.dataset.no); });
   $$('[data-pnik]', el).forEach(b => b.onclick = e => { e.stopPropagation(); hooks.openNik(b.dataset.pnik); });
   const a = $('#biAdd'); if (a) a.onclick = () => openBelumInput();
 }
