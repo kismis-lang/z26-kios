@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.3.5', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.3.6', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -541,7 +541,7 @@ function belum(el) {
     ${filt}${totBar(r, g => g.ba).replace(' nota', ' petani')}<div class="card list">${r.map(g => `<div class="li bigrp" data-gnik="${esc(g.key)}" style="display:block"><div style="display:flex;gap:10px;align-items:flex-start"><div class="av">${esc(ini(g.nama))}</div><div class="grow"><div class="t b">${esc(g.nama)} <span class="mut sm">· ${esc([...g.poktan].join(', '))}${g.rows.length > 1 ? ` · ${g.rows.length} nota` : ''}</span></div>
       <div class="sm">${jml(g.ba)}</div></div></div>
       ${g.rows.map(x => `<div class="bisub" data-no="${esc(x.no_pesanan)}" style="margin:6px 0 0 46px;padding:6px 0 0;border-top:1px dashed var(--line,#3334);cursor:pointer"><div style="display:flex;gap:8px;align-items:center"><div class="grow"><div class="sm"><b>${esc(x.komoditas)}</b> <span class="mut">· ${esc(x.no_pesanan)} · ${tgl(x.tanggal_waktu)}${g.poktan.size > 1 ? ' · ' + esc(x.nama_poktan) : ''}</span></div>
-        ${g.rows.length > 1 ? `<div class="sm">${jml(x.ba)}</div>` : ''}</div><button class="btn xs pri" data-ambil="${esc(x.no_pesanan)}">${I.truck} Ambil</button></div></div>`).join('')}</div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diambil.</span>'}</div>`;
+        ${g.rows.length > 1 ? `<div class="sm">${jml(x.ba)}</div>` : ''}</div><button class="btn sm pri" style="flex:none;white-space:nowrap" data-ambil="${esc(x.no_pesanan)}">${I.truck} Ambil</button></div></div>`).join('')}</div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diambil.</span>'}</div>`;
   } else {
     // dikelompokkan per NIK: satu baris per petani, rincian per komoditas di bawahnya
     const grp = new Map();
@@ -553,7 +553,7 @@ function belum(el) {
     ${filt}${totBar(r, g => g.bi).replace('data petani', 'petani')}<div class="card list">${r.map(g => `<div class="li bigrp" data-gnik="${esc(g.key)}" style="display:block"><div style="display:flex;gap:10px;align-items:flex-start"><div class="av">${esc(ini(g.nama))}</div><div class="grow"><div class="t b">${esc(g.nama)} <span class="mut sm">· ${esc([...g.poktan].join(', '))}${g.rows.length > 1 ? ` · ${g.rows.length} data` : ''}</span></div>
       <div class="sm">${jml(g.bi)}</div></div>${g.rows.length === 1 ? `<button class="btn sm pri" data-jual="${g.rows[0].id_data}">${I.plus} Input</button>` : ''}</div>
       ${g.rows.map(p => `<div class="bisub" style="margin:6px 0 0 46px;padding:6px 0 0;border-top:1px dashed var(--line,#3334)"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="sm"><b>${esc(p.komoditas)}</b>${g.poktan.size > 1 ? ` <span class="mut">· ${esc(p.poktan)}</span>` : ''}${g.rows.length > 1 ? ' &nbsp; ' + jml(p.bi) : ''}</div>
-        <div class="sm bfl">${bfList(p.id_data).map(bfItem).join('')}</div></div>${g.rows.length > 1 ? `<button class="btn xs pri" data-jual="${p.id_data}">${I.plus} Input</button>` : ''}</div></div>`).join('')}</div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diinput.</span>'}</div>`;
+        <div class="sm bfl">${bfList(p.id_data).map(bfItem).join('')}</div></div>${g.rows.length > 1 ? `<button class="btn sm pri" style="flex:none;white-space:nowrap" data-jual="${p.id_data}">${I.plus} Input</button>` : ''}</div></div>`).join('')}</div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diinput.</span>'}</div>`;
   }
   el.innerHTML = `<div class="bar"><h2 style="flex:1">Belum ambil / belum input</h2></div>
     <div class="bar"><span class="chip ${tab === 'ba' ? 'on' : ''}" data-t="ba">Belum ambil</span><span class="chip ${tab === 'bi' ? 'on' : ''}" data-t="bi">Belum input</span></div>${body}`;
