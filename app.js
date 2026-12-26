@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.3.3', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.3.4', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -538,13 +538,17 @@ function belum(el) {
       <div class="sm">${KODE.filter(k => s.ba[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(s.ba[k])}</b> kg <span class="mut">(${n(sak(s.ba[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ')}</div></div>
       <button class="btn sm pri" data-ambil="${esc(s.no_pesanan)}">${I.truck} Ambil</button></div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diambil.</span>'}</div>`;
   } else {
-    const r = saring(S.petani, p => p.bi);
+    // dikelompokkan per NIK: satu baris per petani, rincian per komoditas di bawahnya
+    const grp = new Map();
+    S.petani.filter(p => sum(p.bi) > 0).forEach(p => { const key = p.nik || 'id' + p.id_data; if (!grp.has(key)) grp.set(key, { key, nama: p.nama, nik: p.nik, poktan: new Set(), rows: [], bi: z() }); const g = grp.get(key); g.rows.push(p); g.poktan.add(p.poktan); KODE.forEach(k => g.bi[k] += p.bi[k] || 0); });
+    const r = saring([...grp.values()], g => g.bi);
+    const jml = o => KODE.filter(k => o[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(o[k])}</b> kg <span class="mut">(${n(sak(o[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ');
     body = `<p class="mut sm">Petani yang sudah mengambil barang tetapi belum diinput di aplikasi pupuk resmi. Saat penjualannya diinput, centang "Sudah mengambil sebelum diinput" agar otomatis pindah.</p>
     <div class="bar"><button class="btn sm pri" id="biAdd">${I.plus} Catat ambil sebelum input</button></div>
-    ${filt}${totBar(r, p => p.bi)}<div class="card list">${r.map(p => `<div class="li" data-pid="${p.id_data}"><div class="av">${esc(ini(p.nama))}</div><div class="grow"><div class="t b">${esc(p.nama)} <span class="mut sm">· ${esc(p.komoditas)} · ${esc(p.poktan)}</span></div>
-      <div class="sm">${KODE.filter(k => p.bi[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(p.bi[k])}</b> kg <span class="mut">(${n(sak(p.bi[k], berat(k)))} sak)</span></span>`).join(' &nbsp; ')}</div>
-      <div class="sm bfl">${bfList(p.id_data).map(bfItem).join('')}</div></div>
-      <button class="btn sm pri" data-jual="${p.id_data}">${I.plus} Input</button></div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diinput.</span>'}</div>`;
+    ${filt}${totBar(r, g => g.bi).replace('data petani', 'petani')}<div class="card list">${r.map(g => `<div class="li bigrp" data-gnik="${esc(g.key)}" style="display:block"><div style="display:flex;gap:10px;align-items:flex-start"><div class="av">${esc(ini(g.nama))}</div><div class="grow"><div class="t b">${esc(g.nama)} <span class="mut sm">· ${esc([...g.poktan].join(', '))}${g.rows.length > 1 ? ` · ${g.rows.length} data` : ''}</span></div>
+      <div class="sm">${jml(g.bi)}</div></div>${g.rows.length === 1 ? `<button class="btn sm pri" data-jual="${g.rows[0].id_data}">${I.plus} Input</button>` : ''}</div>
+      ${g.rows.map(p => `<div class="bisub" style="margin:6px 0 0 46px;padding:6px 0 0;border-top:1px dashed var(--line,#3334)"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="sm"><b>${esc(p.komoditas)}</b>${g.poktan.size > 1 ? ` <span class="mut">· ${esc(p.poktan)}</span>` : ''}${g.rows.length > 1 ? ' &nbsp; ' + jml(p.bi) : ''}</div>
+        <div class="sm bfl">${bfList(p.id_data).map(bfItem).join('')}</div></div>${g.rows.length > 1 ? `<button class="btn xs pri" data-jual="${p.id_data}">${I.plus} Input</button>` : ''}</div></div>`).join('')}</div>`).join('') || '<span class="ok">Tidak ada, semuanya sudah diinput.</span>'}</div>`;
   }
   el.innerHTML = `<div class="bar"><h2 style="flex:1">Belum ambil / belum input</h2></div>
     <div class="bar"><span class="chip ${tab === 'ba' ? 'on' : ''}" data-t="ba">Belum ambil</span><span class="chip ${tab === 'bi' ? 'on' : ''}" data-t="bi">Belum input</span></div>${body}`;
@@ -555,6 +559,7 @@ function belum(el) {
   $$('[data-ambil]', el).forEach(b => b.onclick = e => { e.stopPropagation(); openAmbil(b.dataset.ambil); });
   $$('[data-jual]', el).forEach(b => b.onclick = e => { e.stopPropagation(); openJual(S.pid[b.dataset.jual]); });
   $$('.li[data-pid]', el).forEach(c => c.onclick = () => hooks.openNik(S.pid[c.dataset.pid].nik || 'id' + c.dataset.pid));
+  $$('.li[data-gnik]', el).forEach(c => c.onclick = e => { if (e.target.closest('button,a,input,label')) return; hooks.openNik(c.dataset.gnik); });
   $$('.li[data-no]', el).forEach(c => c.onclick = () => openSale(c.dataset.no));
   $$('[data-pnik]', el).forEach(b => b.onclick = e => { e.stopPropagation(); hooks.openNik(b.dataset.pnik); });
   const a = $('#biAdd'); if (a) a.onclick = () => openBelumInput();
