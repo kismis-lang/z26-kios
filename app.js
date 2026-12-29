@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.4.2', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.4.3', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -938,10 +938,10 @@ function kasAdmin(el) {
       <div class="card"><h3>Uang koperasi (kasir)</h3>
         <div class="kas-row">${box('Wajib setor', rp(K.wajib), 'harga resmi i-pubers')}${box('Sudah disetor', rp(K.setor), setoran.length + ' kali')}${box(K.sisa > 0.5 ? 'Belum disetor' : K.sisa < -0.5 ? 'Lebih setor' : 'Belum disetor', rp(Math.abs(K.sisa)), '', K.sisa > 0.5 ? 'warn' : 'ok')}</div>
         ${rincianSetor(K)}
-        ${(() => { const kl = Number(S.set.koli_per_sak) || 0, st = stokProduk(), sakP = st.reduce((a, x) => a + (x.ambil + x.bi) / berat(x.k), 0), sakL = st.reduce((a, x) => a + x.lkOut / berat(x.k), 0), s1 = v => n(Math.round(v * 10) / 10);
-          return `<div class="kas-koli"><b>Koli</b> <span class="mut sm">${rp(kl)}/sak saat barang diambil dari gudang · tidak disetor ke kasir</span>
-            <div class="kas-rr"><span>Diambil petani ${s1(sakP)} sak</span><b>${rp(sakP * kl)}</b></div>${sakL ? `<div class="kas-rr"><span>Penjualan luar ${s1(sakL)} sak</span><b>${rp(sakL * kl)}</b></div>` : ''}
-            <div class="kas-rr tot"><span>Total koli</span><b>${rp((sakP + sakL) * kl)}</b></div></div>`; })()}
+        ${(() => { const kl = Number(S.set.koli_per_sak) || 0, sakP = stokProduk().reduce((a, x) => a + (x.ambil + x.bi) / berat(x.k), 0);
+          return `<div class="kas-koli"><b>Koli</b> <span class="mut sm">${rp(kl)}/sak saat petani mengambil barang dari gudang · tidak disetor ke kasir</span>
+            <div class="kas-rr tot" style="border:0;margin-top:2px;padding-top:2px"><span>Diambil petani ${n(Math.round(sakP * 10) / 10)} sak</span><b>${rp(sakP * kl)}</b></div>
+            <div class="sm mut">Penjualan luar tanpa koli; bila ada biaya koli, catat di "Biaya lain".</div></div>`; })()}
         <div class="mut sm" style="margin-top:6px">Dari petani ${rp(K.petani)} · ditalangi admin ${rp(K.talang)}</div></div>
       <div class="card"><h3>Uang admin</h3>
         <div class="kas-row">${box('Modal barang', rp(K.modal), 'talangan nota + beli barang lebih')}${box('Penjualan luar', rp(K.omzet), 'HPP ' + rp(K.hpp))}${box('Laba bersih', rp(K.laba), K.biaya ? 'setelah biaya ' + rp(K.biaya) : 'urut pembelian (FIFO)', K.laba >= 0 ? 'ok' : 'neg')}</div>
