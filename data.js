@@ -109,9 +109,9 @@ export function compute() {
   for (const r of S.petaniRaw) {
     if (S.pkAll && S.pkAll.length && r.poktan && !PK.has(r.poktan)) continue;
     const kn = kiosPoktan(r.poktan, acuan);
-    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null };
+    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), bb: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null };
   }
-  for (const r of S.penRaw) SL[r.no_pesanan] = { ...r, mine: mine(r), in: z(), rc: z(), ak: z(), ba: z(), picks: [] };
+  for (const r of S.penRaw) SL[r.no_pesanan] = { ...r, mine: mine(r), in: z(), rc: z(), ak: z(), ba: z(), bb: z(), picks: [] };
   const kd = id => S.byId[id]?.kode;
   for (const r of S.det) {
     const k = kd(r.id_produk); if (!k) continue; const v = +r.jumlah;
@@ -127,9 +127,11 @@ export function compute() {
     const s = SL[r.no_pesanan]; if (s) s.picks.push(r);
     for (const k of KODE) { const v = +r[k] || 0; if (s) s.ak[k] += v; const p = P[r.id_data]; if (p) p.ak[k] += v; }
   }
+  // jatah yang dijual petani ke admin (KDMP): tidak diambil petani, tetap di gudang jadi milik admin
+  for (const r of S.kas || []) { if (r.jenis !== 'beli' || !r.no_pesanan) continue; const s = SL[r.no_pesanan], k = kd(r.id_produk); if (!s || !k) continue; s.bb[k] += +r.jumlah || 0; const p = P[s.id_data]; if (p) p.bb[k] += +r.jumlah || 0; }
   for (const r of S.bf) { const p = P[r.id_data], m = mine(r); if (p) for (const k of KODE) { p.biAll[k] += +r[k] || 0; if (m) p.bi[k] += +r[k] || 0; } }
   for (const s of Object.values(SL)) {
-    for (const k of KODE) s.ba[k] = Math.max(0, s.rc[k] - s.ak[k]);
+    for (const k of KODE) s.ba[k] = Math.max(0, s.rc[k] - s.ak[k] - s.bb[k]);
     const p = P[s.id_data]; if (p) { p.n++; if (s.mine) for (const k of KODE) p.ba[k] += s.ba[k]; if (!p.last || s.tanggal_waktu > p.last) p.last = s.tanggal_waktu; }
     s.picks.sort((a, b) => String(a.tanggal_waktu).localeCompare(String(b.tanggal_waktu)));
   }
@@ -172,7 +174,8 @@ export function stokProduk() {
     const fisik = awal + masuk - keluar - lkOut + lkIn;           // stok nyata di gudang
     const sistem = Number(pr.stok_awal) + masuk - input;          // stok menurut input aplikasi resmi
     const belakang = (Number(pr.gudang_belakang) || 0) * (Number(pr.berat_sak) || 50);   // gudang_belakang disimpan dalam SAK
-    const titip = rencana - ambil;   // sdh foto blm ambil (sama dengan AppSheet: total rencana − total diambil)
+    const bbK = S.pen.reduce((a, s) => a + (s.bb?.[k] || 0), 0);   // dijual petani ke admin: bukan titipan lagi, jadi barang lebih milik admin
+    const titip = rencana - ambil - bbK;   // sdh foto blm ambil (sama dengan AppSheet: total rencana − total diambil)
     const selisih = fisik - sistem, lebih = selisih - titip, thnLalu = Number(pr.stok_awal) - awal;
     return { pr, k, id, awal, awalIp: Number(pr.stok_awal), masuk, input, rencana, ambil, bi, ba, kios: input - rencana, lkOut, lkIn, keluar, fisik, sistem, selisih, belakang, depan: fisik - belakang, titip, lebih, thnLalu, sisaLebih: thnLalu + lkOut + lebih };
   });

@@ -119,7 +119,7 @@ export function openJual(rec, edit) {
   const bb0 = {}; let bbT0 = 20000;
   bbLama.forEach(r => { const k = S.byId[r.id_produk]?.kode; if (k) { bb0[k] = (bb0[k] || 0) + Number(r.jumlah); const sk = Number(r.jumlah) / berat(k); if (sk) bbT0 = Math.round(Number(r.biaya_lain) / sk); } });
   const bbHtml = () => `<div class="card js" id="jBb" style="margin-bottom:8px;padding:9px"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>Dibeli admin dari petani</b><button class="btn sm" id="qBb">= rencana</button></div>
-    <div class="mut sm" style="margin-bottom:3px">Bila petani menjual jatahnya ke admin. Rencana & pengambilan tetap dicatat seperti biasa; admin membayar harga resmi + koli + tambahan per sak, dan barangnya jadi milik admin.</div>
+    <div class="mut sm" style="margin-bottom:3px">Bila petani menjual jatahnya ke admin. Rencana tetap tercatat; admin membayar petani harga resmi + koli + tambahan per sak. Barangnya <b>tidak dicatat di pengambilan</b> — tetap di gudang sebagai milik admin, keluar lewat Penjualan luar.</div>
     ${prods().map(p => `<div class="jr c-${p.kode}" data-bbk="${p.kode}"><span class="jn"><i class="dot"></i>${NAMA[p.kode]}</span><span class="nst"><input class="in" type="number" inputmode="decimal" min="0" data-f="bb" value="${bb0[p.kode] || ''}">${STP}</span><span class="jk mut sm" data-i="bb"></span></div>`).join('')}
     <div class="fld" style="margin-top:6px"><label>Tambahan ke petani per sak (Rp)</label><input class="in" id="jBbT" type="number" inputmode="numeric" min="0" value="${bbT0}"></div>
     <div class="sm" id="jBbS"></div></div>`;
@@ -214,7 +214,7 @@ export function openJual(rec, edit) {
     };
     const qa = $('#qAddPk', d); if (qa) qa.onclick = () => {
       picks = readPicks(d); const am = {};
-      for (const p of prods()) { const k = p.kode; am[k] = Math.max(0, val(d, k, 'rc') - picks.reduce((a, x) => a + (x.am[k] || 0), 0)); }
+      for (const p of prods()) { const k = p.kode; am[k] = Math.max(0, val(d, k, 'rc') - (Number($(`[data-bbk=${k}] [data-f=bb]`, d)?.value) || 0) - picks.reduce((a, x) => a + (x.am[k] || 0), 0)); }
       picks.push({ tgl: $('#jTg', d).value, auto: true, am }); $('#jPks', d).innerHTML = picks.map(pkHtml).join(''); wirePk(); calc();
     };
     $('#jTg', d).onchange = () => $$('[data-f=tgl][data-auto]', d).forEach(i => i.value = $('#jTg', d).value);
@@ -246,7 +246,8 @@ export function openJual(rec, edit) {
     const items = [], pk = readPicks(d);
     for (const p of prods()) {
       const k = p.kode, v = { inp: val(d, k, 'inp'), rc: val(d, k, 'rc') }, amT = pk.reduce((a, x) => a + (x.am[k] || 0), 0);
-      if (amT > v.rc + 1e-9) return toast(`${NAMA[k]}: total diambil (${n(amT)}) melebihi rencana (${n(v.rc)}). Perbaiki dulu.`);
+      const bbk = isKoperasi() ? (Number($(`[data-bbk=${k}] [data-f=bb]`, d)?.value) || 0) : 0;
+      if (amT + bbk > v.rc + 1e-9) return toast(bbk ? `${NAMA[k]}: diambil petani (${n(amT)}) + dibeli admin (${n(bbk)}) melebihi rencana (${n(v.rc)}). Barang yang dibeli admin jangan dicatat di pengambilan.` : `${NAMA[k]}: total diambil (${n(amT)}) melebihi rencana (${n(v.rc)}). Perbaiki dulu.`);
       if (v.inp > sisaK(k) && !confirm(`${NAMA[k]}: input ${n(v.inp)} melebihi sisa kuota ${n(sisaK(k))}. Tetap simpan?`)) return;
       if (v.inp > 0 || v.rc > 0) items.push({ id_produk: p.id, ...v });
     }

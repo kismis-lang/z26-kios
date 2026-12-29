@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.5.2', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.5.3', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -367,9 +367,10 @@ function saleDetail(no, r) {
   const o1 = F.open.has('t:' + no), o2 = F.open.has('u:' + no);
   const picks = s.picks.map(x => `<div class="pick"><span><b>${tglJam(x.tanggal_waktu)}</b> · ${KODE.filter(k => +x[k]).map(k => NAMA[k] + ' ' + n(x[k]) + ' kg').join(', ')}</span><button class="btn xs" data-cetak="${esc(no)}|ambil|${esc(x.id_kg)}" title="Cetak pengambilan">${I.print}</button></div>`).join('');
   const adaBa = sum(s.ba) > 0 && s.mine;
+  const bbL = sum(s.bb || {}) > 0 ? `<div class="pick"><span><b>Dijual ke admin</b> · ${KODE.filter(k => s.bb[k] > 0).map(k => NAMA[k] + ' ' + n(s.bb[k]) + ' kg').join(', ')} <span class="mut">(tetap di gudang, milik admin)</span></span></div>` : '';
   const ambilBox = `<div class="lv lv5 ${o2 ? 'open' : ''}"><div class="tap tot" data-tog="u:${esc(no)}"><span class="chev">›</span><b>Total Harga</b><span class="sp"></span><b>${rp(rcTot)}</b></div>
-      ${o2 ? `<div class="lvb"><div class="slh2"><b>Sudah diambil</b><span class="sp"></span>${adaBa ? `<button class="btn xs pri" data-ambil="${esc(no)}" title="Catat pengambilan">${I.plus}</button>` : ''}</div>${picks || '<div class="mut">Belum ada pengambilan</div>'}
-        ${adaBa ? baBlock(s.ba, 'titipan petani di gudang (bukan milik kios)') : '<div class="ok">Semua rencana sudah diambil.</div>'}</div>` : ''}</div>`;
+      ${o2 ? `<div class="lvb"><div class="slh2"><b>Sudah diambil</b><span class="sp"></span>${adaBa ? `<button class="btn xs pri" data-ambil="${esc(no)}" title="Catat pengambilan">${I.plus}</button>` : ''}</div>${picks || (bbL ? '' : '<div class="mut">Belum ada pengambilan</div>')}${bbL}
+        ${adaBa ? baBlock(s.ba, 'titipan petani di gudang (bukan milik kios)') : (bbL ? '<div class="ok">Tidak ada titipan: rencana sudah diambil / dijual ke admin.</div>' : '<div class="ok">Semua rencana sudah diambil.</div>')}</div>` : ''}</div>`;
   const ku = isKoperasi() && s.mine ? uangNota(s.in, s.rc, s.bayar_petani, hargaNota(no)) : null;
   const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.nilaiIn)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
   return `<div class="lvb">${tblRows(inp)}${kopL}
@@ -746,7 +747,7 @@ function ambil(el) {
     return `<div class="ab ${buka ? 'on' : ''}">
       <div class="abh click" data-abk="${esc(o.key)}"><span class="grow"><b>${esc(o.nama)}</b> ${pkH}</span>
         ${o.jenis === 'p' ? `<button class="btn xs" data-abnik="${esc(o.key.slice(2))}" title="Buka data petani">${I.users}</button>` : ''}</div>
-      ${kuota}<div class="sm"><span class="mut">Diambil</span> ${pupuk(o.tot)} <span class="mut">sak</span></div>
+      ${kuota}<div class="sm"><span class="mut">Diambil</span> ${pupuk(o.tot)} <span class="mut">sak</span></div>${(() => { const bb = z(); (o.rs || []).forEach(r => KODE.forEach(k => bb[k] += r.bb?.[k] || 0)); return sum(bb) ? `<div class="sm"><span class="mut">Dijual ke admin</span> ${pupuk(bb)} <span class="mut">sak (tidak diambil, jadi milik admin)</span></div>` : ''; })()}
       <div class="sm click abs" data-abk="${esc(o.key)}"><span class="mut">Terakhir ${tgl(o.last)} ${jam(o.last)} · ${hari.length} tanggal</span><span class="chv">›</span></div>
       <div class="abd">${buka ? hari.map(h => baris(o, h)).join('') : ''}</div></div>`;
   };
@@ -886,7 +887,8 @@ function hitungKas() {
       else ev.push({ t: s.tanggal_waktu, k, kg: -kg, rev: nilai, src: 'petani', ref: s });
     }
   }
-  for (const r of S.kas) if (r.jenis === 'beli' && r.id_produk) { const k = S.byId[r.id_produk]?.kode; if (k) ev.push({ t: r.tanggal, k, kg: Number(r.jumlah) || 0, cost: Number(r.nominal) || 0, src: 'beli', ref: r }); }
+  // dibeli dari petani (dari nota): koli yang dikembalikan ke petani bukan modal — koli dibayar lagi saat dibawa keluar
+  for (const r of S.kas) if (r.jenis === 'beli' && r.id_produk) { const k = S.byId[r.id_produk]?.kode; if (k) ev.push({ t: r.tanggal, k, kg: Number(r.jumlah) || 0, cost: (Number(r.nominal) || 0) - (r.no_pesanan ? (Number(r.koli) || 0) * (Number(r.jumlah) || 0) / b(k) : 0), src: 'beli', ref: r }); }
   const lkTgl = Object.fromEntries(S.lk.map(h => [h.id_lk, h]));
   for (const d of S.dlk) { const k = S.byId[d.id_produk]?.kode, hd = lkTgl[d.id_lk]; if (k && hd) ev.push({ t: hd.tanggal_waktu, k, kg: -(Number(d.jumlah) || 0), rev: Number(d.subtotal) || 0, src: 'luar', ref: hd }); }
   ev.sort((a, c) => tglWIB(a.t).localeCompare(tglWIB(c.t)) || ((c.kg > 0) - (a.kg > 0)) || String(a.t).localeCompare(String(c.t)));
