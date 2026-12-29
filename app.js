@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.4.1', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.4.2', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -371,7 +371,7 @@ function saleDetail(no, r) {
       ${o2 ? `<div class="lvb"><div class="slh2"><b>Sudah diambil</b><span class="sp"></span>${adaBa ? `<button class="btn xs pri" data-ambil="${esc(no)}" title="Catat pengambilan">${I.plus}</button>` : ''}</div>${picks || '<div class="mut">Belum ada pengambilan</div>'}
         ${adaBa ? baBlock(s.ba, 'titipan petani di gudang (bukan milik kios)') : '<div class="ok">Semua rencana sudah diambil.</div>'}</div>` : ''}</div>`;
   const ku = isKoperasi() && s.mine ? uangNota(s.in, s.rc, s.bayar_petani, hargaNota(no)) : null;
-  const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.nilaiIn)}</b></span><span>Koli <b>${rp(ku.koli * ku.sakIn)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
+  const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.nilaiIn)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
   return `<div class="lvb">${tblRows(inp)}${kopL}
     <div class="lv lv4 ${o1 ? 'open' : ''}"><div class="tap tot" data-tog="t:${esc(no)}"><span class="chev">›</span><b>Total Harga</b><span class="sp"></span><b>${rp(s.total_harga)}</b></div>
     ${o1 ? `<div class="lvb"><div class="slh2"><b>Rencana</b>${kios.length ? ` <span class="mut">(${esc(kios.join(', '))})</span>` : ''}<span class="sp"></span>${rcR.length ? `<button class="btn xs" data-cetak="${esc(no)}|rencana" title="Cetak rencana">${I.print}</button>` : ''}</div>
@@ -938,7 +938,10 @@ function kasAdmin(el) {
       <div class="card"><h3>Uang koperasi (kasir)</h3>
         <div class="kas-row">${box('Wajib setor', rp(K.wajib), 'harga resmi i-pubers')}${box('Sudah disetor', rp(K.setor), setoran.length + ' kali')}${box(K.sisa > 0.5 ? 'Belum disetor' : K.sisa < -0.5 ? 'Lebih setor' : 'Belum disetor', rp(Math.abs(K.sisa)), '', K.sisa > 0.5 ? 'warn' : 'ok')}</div>
         ${rincianSetor(K)}
-        <div class="kas-koli"><b>Koli</b> <span class="mut sm">(barang keluar gudang, tidak disetor ke kasir)</span><div class="sm">${n(Math.round(K.sakKeluar * 10) / 10)} sak keluar × ${rp(Number(S.set.koli_per_sak) || 0)} = <b>${rp(K.koliKeluar)}</b></div><div class="sm mut">dari uang petani ${rp(K.koliPetani)}${K.koliKeluar - K.koliPetani > 0.5 ? ` · dari uang admin ${rp(K.koliKeluar - K.koliPetani)}` : ''}</div></div>
+        ${(() => { const kl = Number(S.set.koli_per_sak) || 0, st = stokProduk(), sakP = st.reduce((a, x) => a + (x.ambil + x.bi) / berat(x.k), 0), sakL = st.reduce((a, x) => a + x.lkOut / berat(x.k), 0), s1 = v => n(Math.round(v * 10) / 10);
+          return `<div class="kas-koli"><b>Koli</b> <span class="mut sm">${rp(kl)}/sak saat barang diambil dari gudang · tidak disetor ke kasir</span>
+            <div class="kas-rr"><span>Diambil petani ${s1(sakP)} sak</span><b>${rp(sakP * kl)}</b></div>${sakL ? `<div class="kas-rr"><span>Penjualan luar ${s1(sakL)} sak</span><b>${rp(sakL * kl)}</b></div>` : ''}
+            <div class="kas-rr tot"><span>Total koli</span><b>${rp((sakP + sakL) * kl)}</b></div></div>`; })()}
         <div class="mut sm" style="margin-top:6px">Dari petani ${rp(K.petani)} · ditalangi admin ${rp(K.talang)}</div></div>
       <div class="card"><h3>Uang admin</h3>
         <div class="kas-row">${box('Modal barang', rp(K.modal), 'talangan nota + beli barang lebih')}${box('Penjualan luar', rp(K.omzet), 'HPP ' + rp(K.hpp))}${box('Laba bersih', rp(K.laba), K.biaya ? 'setelah biaya ' + rp(K.biaya) : 'urut pembelian (FIFO)', K.laba >= 0 ? 'ok' : 'neg')}</div>
@@ -949,7 +952,7 @@ function kasAdmin(el) {
     </div>
     <div class="card"><div class="sec" style="margin-top:0"><h3>Per nota petani</h3><span class="mut sm">${K.nota.length} nota</span></div>
       <div class="tw"><table class="dn kas-t"><tr><th>Tanggal</th><th>Petani</th><th class="num">Petani bayar</th><th class="num">Setor kasir</th><th class="num">Talangan admin</th><th>Barang admin</th></tr>
-      ${K.nota.slice(0, lim).map(({ s, u }) => `<tr><td>${tgl(s.tanggal_waktu)}<div class="mut sm">${esc(s.no_pesanan)}</div></td><td>${esc(s.nama_petani)}<div class="mut sm">${esc(s.komoditas || '')}</div></td><td class="num">${rp(u.petani)}</td><td class="num">${rp(u.nilaiIn)}<div class="mut sm">koli ${rp(u.koli * u.sakIn)}</div></td><td class="num ${u.talang < 0 ? 'bad' : ''}">${rp(u.talang)}${s.bayar_petani ? `<div class="mut sm">termasuk ke petani ${rp(s.bayar_petani)}</div>` : ''}</td>
+      ${K.nota.slice(0, lim).map(({ s, u }) => `<tr><td>${tgl(s.tanggal_waktu)}<div class="mut sm">${esc(s.no_pesanan)}</div></td><td>${esc(s.nama_petani)}<div class="mut sm">${esc(s.komoditas || '')}</div></td><td class="num">${rp(u.petani)}</td><td class="num">${rp(u.nilaiIn)}</td><td class="num ${u.talang < 0 ? 'bad' : ''}">${rp(u.talang)}${s.bayar_petani ? `<div class="mut sm">termasuk ke petani ${rp(s.bayar_petani)}</div>` : ''}</td>
         <td class="sm">${Object.entries(u.milik).map(([k, v]) => `<span class="c-${k}"><i class="dot"></i>${v > 0 ? '+' : ''}${sk(v, k)}</span>`).join(' ') || '–'}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada penjualan</td></tr>'}</table></div>
       ${K.nota.length > lim ? `<div class="c" style="padding-top:8px"><button class="btn sm" id="kMore">Tampilkan semua (${K.nota.length})</button></div>` : ''}</div>
     <div class="kas-g">

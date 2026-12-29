@@ -173,7 +173,7 @@ export function openJual(rec, edit) {
         const u = uangNota(inn, rcc, Number($('#jBp', d)?.value) || 0), sk = v => n(Math.round(v * 10) / 10);
         kp.innerHTML = `<div class="kop-r big"><span>Petani bayar</span><b>${rp(u.petani)}</b></div><div class="kop-s">pupuk ${rp(u.nilaiRc)} + koli ${sk(u.sakRc)} sak × ${rp(u.koli)}</div>
           <div class="kop-r"><span>Setor ke kasir</span><b>${rp(u.nilaiIn)}</b></div><div class="kop-s">${KODE.filter(k => inn[k] > 0).map(k => `${NAMA[k]} ${n(inn[k])} × ${rp(S.byKode[k]?.harga_jual)}`).join(' · ') || 'harga resmi i-pubers'}</div>
-          <div class="kop-r"><span>Koli (di luar setoran)</span><b>${rp(u.koli * u.sakIn)}</b></div><div class="kop-s">${sk(u.sakIn)} sak keluar × ${rp(u.koli)}</div>
+          ${(() => { let sakA = 0; $$('.pkb [data-pk]', d).forEach(r => sakA += (Number($('[data-f=am]', r).value) || 0) / berat(r.dataset.pk)); return `<div class="kop-r"><span>Koli (saat diambil)</span><b>${rp(u.koli * sakA)}</b></div><div class="kop-s">${sakA ? sk(sakA) + ' sak diambil × ' + rp(u.koli) : 'belum ada barang yang diambil, koli dibayar saat diambil'}</div>`; })()}
           <div class="kop-r ${u.talang < 0 ? 'neg' : ''}"><span>${u.talang < 0 ? 'Admin menerima lebih' : 'Ditalangi admin (modal)'}</span><b>${rp(Math.abs(u.talang))}</b></div>
           <div class="kop-s">${Object.entries(u.milik).map(([k, v]) => `${NAMA[k]} ${v > 0 ? '+' : ''}${sk(v / berat(k))} sak`).join(' · ') || 'tidak ada barang milik admin'}</div>`;
       }
