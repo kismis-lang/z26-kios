@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.4', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.4.1', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -938,7 +938,7 @@ function kasAdmin(el) {
       <div class="card"><h3>Uang koperasi (kasir)</h3>
         <div class="kas-row">${box('Wajib setor', rp(K.wajib), 'harga resmi i-pubers')}${box('Sudah disetor', rp(K.setor), setoran.length + ' kali')}${box(K.sisa > 0.5 ? 'Belum disetor' : K.sisa < -0.5 ? 'Lebih setor' : 'Belum disetor', rp(Math.abs(K.sisa)), '', K.sisa > 0.5 ? 'warn' : 'ok')}</div>
         ${rincianSetor(K)}
-        <div class="kas-koli"><b>Koli</b> <span class="mut sm">(di luar setoran kasir)</span><div class="sm">${n(Math.round(K.sakKeluar * 10) / 10)} sak keluar × ${rp(Number(S.set.koli_per_sak) || 0)} = <b>${rp(K.koliKeluar)}</b> · diterima dari petani ${rp(K.koliPetani)}</div></div>
+        <div class="kas-koli"><b>Koli</b> <span class="mut sm">(barang keluar gudang, tidak disetor ke kasir)</span><div class="sm">${n(Math.round(K.sakKeluar * 10) / 10)} sak keluar × ${rp(Number(S.set.koli_per_sak) || 0)} = <b>${rp(K.koliKeluar)}</b></div><div class="sm mut">dari uang petani ${rp(K.koliPetani)}${K.koliKeluar - K.koliPetani > 0.5 ? ` · dari uang admin ${rp(K.koliKeluar - K.koliPetani)}` : ''}</div></div>
         <div class="mut sm" style="margin-top:6px">Dari petani ${rp(K.petani)} · ditalangi admin ${rp(K.talang)}</div></div>
       <div class="card"><h3>Uang admin</h3>
         <div class="kas-row">${box('Modal barang', rp(K.modal), 'talangan nota + beli barang lebih')}${box('Penjualan luar', rp(K.omzet), 'HPP ' + rp(K.hpp))}${box('Laba bersih', rp(K.laba), K.biaya ? 'setelah biaya ' + rp(K.biaya) : 'urut pembelian (FIFO)', K.laba >= 0 ? 'ok' : 'neg')}</div>
