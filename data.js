@@ -212,7 +212,7 @@ export function uangNota(inn, rc, bayarPetani = 0, hargaOf = k => Number(S.byKod
     nilaiIn += i * h; nilaiRc += r * h; sakIn += i / b(k); sakRc += r / b(k); if (i - r) milik[k] = i - r;
   }
   const wajib = nilaiIn + koli * sakIn, petani = nilaiRc + koli * sakRc;
-  return { koli, nilaiIn, nilaiRc, sakIn, sakRc, wajib, petani, talang: wajib - petani + (Number(bayarPetani) || 0), milik };
+  return { koli, nilaiIn, nilaiRc, sakIn, sakRc, wajib, petani, talang: nilaiIn - nilaiRc + (Number(bayarPetani) || 0), milik };   // koli dibayar saat barang diambil, bukan bagian talangan
 }
 // harga per kg yang tercatat di nota (detail), bila tidak ada pakai harga sekarang
 export const hargaNota = no => { const m = {}; for (const d of S.det) if (d.no_pesanan === no) { const k = S.byId[d.id_produk]?.kode; if (k) m[k] = Number(d.harga_satuan); } return k => m[k] ?? (Number(S.byKode[k]?.harga_jual) || 0); };
