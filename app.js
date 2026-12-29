@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.3.6', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.4', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -371,7 +371,7 @@ function saleDetail(no, r) {
       ${o2 ? `<div class="lvb"><div class="slh2"><b>Sudah diambil</b><span class="sp"></span>${adaBa ? `<button class="btn xs pri" data-ambil="${esc(no)}" title="Catat pengambilan">${I.plus}</button>` : ''}</div>${picks || '<div class="mut">Belum ada pengambilan</div>'}
         ${adaBa ? baBlock(s.ba, 'titipan petani di gudang (bukan milik kios)') : '<div class="ok">Semua rencana sudah diambil.</div>'}</div>` : ''}</div>`;
   const ku = isKoperasi() && s.mine ? uangNota(s.in, s.rc, s.bayar_petani, hargaNota(no)) : null;
-  const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.wajib)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
+  const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.nilaiIn)}</b></span><span>Koli <b>${rp(ku.koli * ku.sakIn)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
   return `<div class="lvb">${tblRows(inp)}${kopL}
     <div class="lv lv4 ${o1 ? 'open' : ''}"><div class="tap tot" data-tog="t:${esc(no)}"><span class="chev">›</span><b>Total Harga</b><span class="sp"></span><b>${rp(s.total_harga)}</b></div>
     ${o1 ? `<div class="lvb"><div class="slh2"><b>Rencana</b>${kios.length ? ` <span class="mut">(${esc(kios.join(', '))})</span>` : ''}<span class="sp"></span>${rcR.length ? `<button class="btn xs" data-cetak="${esc(no)}|rencana" title="Cetak rencana">${I.print}</button>` : ''}</div>
@@ -873,11 +873,12 @@ function hitungKas() {
   const b = k => berat(k), koli = Number(S.set.koli_per_sak) || 0;
   const ev = [];   // kejadian urut waktu: lot masuk (modal) & barang keluar (terjual)
   const nota = [];
-  let wajib = 0, petani = 0, talang = 0;
+  let wajib = 0, petani = 0, talang = 0, koliKeluar = 0, koliPetani = 0, sakKeluar = 0;
   for (const s of S.pen) {
     const h = hargaNota(s.no_pesanan), u = uangNota(s.in, s.rc, s.bayar_petani, h);
     if (!u.nilaiIn && !u.nilaiRc) continue;
-    wajib += u.wajib; petani += u.petani; talang += u.talang; nota.push({ s, u });
+    // setoran ke kasir = murni harga resmi i-pubers; koli dihitung terpisah
+    wajib += u.nilaiIn; petani += u.petani; talang += u.talang; koliKeluar += u.koli * u.sakIn; koliPetani += u.koli * u.sakRc; sakKeluar += u.sakIn; nota.push({ s, u, h });
     const pos = Object.entries(u.milik).filter(([, v]) => v > 0), nilaiPos = pos.reduce((a, [k, v]) => a + v * h(k), 0);
     for (const [k, v] of Object.entries(u.milik)) {
       const kg = Math.abs(v), nilai = kg * h(k) + koli * kg / b(k);
@@ -901,8 +902,27 @@ function hitungKas() {
   }
   const stok = Object.fromEntries(KODE.map(k => [k, { kg: lots[k].reduce((a, l) => a + l.kg, 0), nilai: lots[k].reduce((a, l) => a + l.kg * l.cpk, 0) }]));
   const setor = S.kas.filter(r => r.jenis === 'setoran').reduce((a, r) => a + Number(r.nominal), 0);
+  // rincian yang belum disetor: setoran menutup nota paling lama lebih dulu
+  const rin = {}; let sisaSetor = setor, notaBelum = 0, sejak = null;
+  for (const { s, h } of [...nota].sort((a, c) => String(a.s.tanggal_waktu).localeCompare(String(c.s.tanggal_waktu)))) {
+    let ada = false;
+    for (const k of KODE) {
+      const kg = Number(s.in[k]) || 0, hk = h(k), v = kg * hk; if (!v) continue;
+      const tutup = Math.min(sisaSetor, v); sisaSetor -= tutup; const blm = v - tutup; if (blm < 0.5) continue;
+      const key = k + '|' + hk, o = rin[key] ||= { k, h: hk, kg: 0, nilai: 0 }; o.kg += blm / hk; o.nilai += blm; ada = true;
+    }
+    if (ada) { notaBelum++; sejak ||= s.tanggal_waktu; }
+  }
   const biaya = S.kas.filter(r => r.jenis === 'biaya').reduce((a, r) => a + Number(r.nominal), 0);
-  return { wajib, petani, talang, setor, sisa: wajib - setor, modal, omzet, hpp, biaya, laba: omzet - hpp - biaya, stok, kurangStok, kurang, nota, jual: Object.values(jual).sort((a, c) => String(c.hd.tanggal_waktu).localeCompare(String(a.hd.tanggal_waktu))) };
+  return { wajib, petani, talang, setor, sisa: wajib - setor, koliKeluar, koliPetani, sakKeluar, rin: Object.values(rin).sort((a, c) => KODE.indexOf(a.k) - KODE.indexOf(c.k)), notaBelum, sejak, modal, omzet, hpp, biaya, laba: omzet - hpp - biaya, stok, kurangStok, kurang, nota, jual: Object.values(jual).sort((a, c) => String(c.hd.tanggal_waktu).localeCompare(String(a.hd.tanggal_waktu))) };
+}
+// rincian uang yang belum disetor ke kasir, per pupuk: kg × harga = nilai
+function rincianSetor(K) {
+  if (!(K.sisa > 0.5) || !K.rin.length) return K.sisa < -0.5 ? `<div class="kas-rin sm">Setoran melebihi nilai i-pubers sebesar <b>${rp(-K.sisa)}</b>.</div>` : `<div class="kas-rin sm ok">Semua transaksi sudah disetor ke kasir.</div>`;
+  const kg = v => n(Math.round(v * 100) / 100);
+  return `<div class="kas-rin"><div class="sm mut">Rincian belum disetor · ${n(K.notaBelum)} nota sejak ${tgl(K.sejak)}</div>
+    ${K.rin.map(o => `<div class="kas-rr c-${o.k}"><span><i class="dot"></i>${NAMA[o.k]} ${kg(o.kg)} kg × ${rp(o.h)}</span><b>${rp(o.nilai)}</b></div>`).join('')}
+    <div class="kas-rr tot"><span>Total setor ke kasir</span><b>${rp(K.rin.reduce((a, o) => a + o.nilai, 0))}</b></div></div>`;
 }
 function kasAdmin(el) {
   const K = hitungKas(), adm = isAdmin();
@@ -916,7 +936,9 @@ function kasAdmin(el) {
       ${adm ? `<button class="btn sm" id="kSet">${I.money} Catat setoran</button><button class="btn sm" id="kBeli">${I.plus} Beli barang lebih</button><button class="btn sm" id="kBiaya">${I.plus} Biaya lain</button>` : ''}</div>
     <div class="kas-g">
       <div class="card"><h3>Uang koperasi (kasir)</h3>
-        <div class="kas-row">${box('Wajib setor', rp(K.wajib), 'nilai input i-pubers + koli')}${box('Sudah disetor', rp(K.setor), setoran.length + ' kali')}${box(K.sisa > 0 ? 'Belum disetor' : 'Lebih setor', rp(Math.abs(K.sisa)), '', K.sisa > 0 ? 'warn' : 'ok')}</div>
+        <div class="kas-row">${box('Wajib setor', rp(K.wajib), 'harga resmi i-pubers')}${box('Sudah disetor', rp(K.setor), setoran.length + ' kali')}${box(K.sisa > 0.5 ? 'Belum disetor' : K.sisa < -0.5 ? 'Lebih setor' : 'Belum disetor', rp(Math.abs(K.sisa)), '', K.sisa > 0.5 ? 'warn' : 'ok')}</div>
+        ${rincianSetor(K)}
+        <div class="kas-koli"><b>Koli</b> <span class="mut sm">(di luar setoran kasir)</span><div class="sm">${n(Math.round(K.sakKeluar * 10) / 10)} sak keluar × ${rp(Number(S.set.koli_per_sak) || 0)} = <b>${rp(K.koliKeluar)}</b> · diterima dari petani ${rp(K.koliPetani)}</div></div>
         <div class="mut sm" style="margin-top:6px">Dari petani ${rp(K.petani)} · ditalangi admin ${rp(K.talang)}</div></div>
       <div class="card"><h3>Uang admin</h3>
         <div class="kas-row">${box('Modal barang', rp(K.modal), 'talangan nota + beli barang lebih')}${box('Penjualan luar', rp(K.omzet), 'HPP ' + rp(K.hpp))}${box('Laba bersih', rp(K.laba), K.biaya ? 'setelah biaya ' + rp(K.biaya) : 'urut pembelian (FIFO)', K.laba >= 0 ? 'ok' : 'neg')}</div>
@@ -927,7 +949,7 @@ function kasAdmin(el) {
     </div>
     <div class="card"><div class="sec" style="margin-top:0"><h3>Per nota petani</h3><span class="mut sm">${K.nota.length} nota</span></div>
       <div class="tw"><table class="dn kas-t"><tr><th>Tanggal</th><th>Petani</th><th class="num">Petani bayar</th><th class="num">Setor kasir</th><th class="num">Talangan admin</th><th>Barang admin</th></tr>
-      ${K.nota.slice(0, lim).map(({ s, u }) => `<tr><td>${tgl(s.tanggal_waktu)}<div class="mut sm">${esc(s.no_pesanan)}</div></td><td>${esc(s.nama_petani)}<div class="mut sm">${esc(s.komoditas || '')}</div></td><td class="num">${rp(u.petani)}</td><td class="num">${rp(u.wajib)}</td><td class="num ${u.talang < 0 ? 'bad' : ''}">${rp(u.talang)}${s.bayar_petani ? `<div class="mut sm">termasuk ke petani ${rp(s.bayar_petani)}</div>` : ''}</td>
+      ${K.nota.slice(0, lim).map(({ s, u }) => `<tr><td>${tgl(s.tanggal_waktu)}<div class="mut sm">${esc(s.no_pesanan)}</div></td><td>${esc(s.nama_petani)}<div class="mut sm">${esc(s.komoditas || '')}</div></td><td class="num">${rp(u.petani)}</td><td class="num">${rp(u.nilaiIn)}<div class="mut sm">koli ${rp(u.koli * u.sakIn)}</div></td><td class="num ${u.talang < 0 ? 'bad' : ''}">${rp(u.talang)}${s.bayar_petani ? `<div class="mut sm">termasuk ke petani ${rp(s.bayar_petani)}</div>` : ''}</td>
         <td class="sm">${Object.entries(u.milik).map(([k, v]) => `<span class="c-${k}"><i class="dot"></i>${v > 0 ? '+' : ''}${sk(v, k)}</span>`).join(' ') || '–'}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada penjualan</td></tr>'}</table></div>
       ${K.nota.length > lim ? `<div class="c" style="padding-top:8px"><button class="btn sm" id="kMore">Tampilkan semua (${K.nota.length})</button></div>` : ''}</div>
     <div class="kas-g">
@@ -959,7 +981,7 @@ function formKas(jenis, rec, K) {
     <div class="fld"><label>Biaya lain total (mis. dibayar ke petani)</label><input class="in" id="kL" type="number" inputmode="numeric" value="${r.biaya_lain ?? ''}" placeholder="0"></div>
     <div class="card kop"><div class="kop-r big"><span>Modal</span><b id="kTot">Rp 0</b></div><div class="kop-s" id="kRin"></div></div>` : `
     <div class="fld"><label>Jumlah (Rp)</label><input class="in" id="kN" type="number" inputmode="numeric" value="${r.nominal ?? (jenis === 'setoran' && K && K.sisa > 0 ? Math.round(K.sisa) : '')}"></div>
-    ${jenis === 'setoran' && K ? `<div class="mut sm">Belum disetor saat ini: <b>${rp(K.sisa)}</b></div>` : ''}`;
+    ${jenis === 'setoran' && K && !ed ? rincianSetor(K) : ''}`;
   openDrawer(`<div class="fld"><label>Tanggal & jam</label><input class="in" id="kT" type="datetime-local" value="${dtLocal(r.tanggal || new Date())}"></div>${isi}
     <div class="fld"><label>Keterangan</label><input class="in" id="kKet" value="${esc(r.keterangan || '')}" placeholder="opsional"></div>`,
     { title: (ed ? 'Ubah ' : '') + judul.toLowerCase().replace(/^./, c => c.toUpperCase()), footer: '<button class="btn" data-close>Batal</button><button class="btn pri" id="kOk">Simpan</button>', onOpen: d => {
