@@ -114,6 +114,21 @@ export function openJual(rec, edit) {
     if (sale) picks = sale.picks.map(x => ({ tgl: dtLocal(x.tanggal_waktu), am: Object.fromEntries(KODE.map(k => [k, +x[k] || 0])) }));
     else picks = sum(cur.bi) > 0 ? bfPicks() : [];
   };
+  // KDMP: petani menjual jatahnya (dari rencana) ke admin → jadi barang milik admin (modal)
+  const bbLama = sale ? S.kas.filter(r => r.jenis === 'beli' && r.no_pesanan === sale.no_pesanan) : [];
+  const bb0 = {}; let bbT0 = 20000;
+  bbLama.forEach(r => { const k = S.byId[r.id_produk]?.kode; if (k) { bb0[k] = (bb0[k] || 0) + Number(r.jumlah); const sk = Number(r.jumlah) / berat(k); if (sk) bbT0 = Math.round(Number(r.biaya_lain) / sk); } });
+  const bbHtml = () => `<div class="card js" id="jBb" style="margin-bottom:8px;padding:9px"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>Dibeli admin dari petani</b><button class="btn sm" id="qBb">= rencana</button></div>
+    <div class="mut sm" style="margin-bottom:3px">Bila petani menjual jatahnya ke admin. Rencana & pengambilan tetap dicatat seperti biasa; admin membayar harga resmi + koli + tambahan per sak, dan barangnya jadi milik admin.</div>
+    ${prods().map(p => `<div class="jr c-${p.kode}" data-bbk="${p.kode}"><span class="jn"><i class="dot"></i>${NAMA[p.kode]}</span><span class="nst"><input class="in" type="number" inputmode="decimal" min="0" data-f="bb" value="${bb0[p.kode] || ''}">${STP}</span><span class="jk mut sm" data-i="bb"></span></div>`).join('')}
+    <div class="fld" style="margin-top:6px"><label>Tambahan ke petani per sak (Rp)</label><input class="in" id="jBbT" type="number" inputmode="numeric" min="0" value="${bbT0}"></div>
+    <div class="sm" id="jBbS"></div></div>`;
+  const bbBaca = d => { const o = {}; $$('[data-bbk]', d).forEach(r => { const v = Number($('[data-f=bb]', r).value) || 0; if (v > 0) o[r.dataset.bbk] = v; }); return o; };
+  const bbHitung = d => {
+    const kl = Number(S.set.koli_per_sak) || 0, t = Number($('#jBbT', d)?.value) || 0, o = bbBaca(d), rows = [];
+    for (const [k, kg] of Object.entries(o)) { const h = Number(S.byKode[k]?.harga_jual) || 0, sk = kg / berat(k); rows.push({ k, kg, sk, hSak: Math.round(h * berat(k)), pupuk: kg * h, koli: kl * sk, tambah: t * sk, nominal: kg * h + kl * sk + t * sk }); }
+    return { rows, kl, t, total: rows.reduce((a, r) => a + r.nominal, 0) };
+  };
   const pkHtml = (pk, i) => `<div class="pkb" data-pi="${i}"${pk.bf ? ' data-bf="1"' : ''}><div class="pkh"><input class="in" type="datetime-local" data-f="tgl" value="${pk.tgl}"${pk.auto ? ' data-auto="1"' : ''}>${pk.bf ? '<span class="tag bad">sebelum input</span>' : ''}<button class="btn xs bad" data-delpk title="Hapus pengambilan ini">${I.trash}</button></div>
     ${prods().map(p => `<div class="jr c-${p.kode}" data-pk="${p.kode}"><span class="jn"><i class="dot"></i>${NAMA[p.kode]}</span><span class="nst"><input class="in" type="number" inputmode="decimal" min="0" data-f="am" value="${pk.am[p.kode] || ''}">${STP}</span><span class="jk mut sm" data-i="am"></span></div>`).join('')}</div>`;
   const body = () => {
@@ -131,7 +146,7 @@ export function openJual(rec, edit) {
     ${sec(3, 'Diambil', 'Boleh lebih dari satu pengambilan dengan tanggal berbeda: sebelum input, saat transaksi, atau sesudahnya. Mengurangi stok gudang; total tidak boleh melebihi rencana.', '<button class="btn sm" id="qAddPk">+ Pengambilan</button>', `<div id="jPks">${picks.map(pkHtml).join('')}</div><div class="sm" id="jAmSum" style="margin-top:4px"></div>`)}` : '<p class="mut">Petani ini belum punya kuota.</p>'}
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:9px"><span class="mut">Total harga (dari input)</span><b style="font-size:17px" id="jTot">Rp 0</b></div>
     ${isKoperasi() ? `<div class="card kop" id="jKop"></div>
-    <div class="fld"><label>Dibayar admin ke petani (Rp) <span class="mut">— bila petani menjual jatahnya ke admin</span></label><input class="in" id="jBp" type="number" inputmode="numeric" min="0" placeholder="0" value="${sale?.bayar_petani || ''}"></div>` : ''}
+    ${bbHtml()}` : ''}
     <div class="fld"><label>Keterangan</label><input class="in" id="jKet" placeholder="opsional" value="${esc(sale?.keterangan || '')}"></div>
     `;
   };
@@ -170,7 +185,9 @@ export function openJual(rec, edit) {
       $('#jTot', d).textContent = rp(tot);
       const kp = $('#jKop', d); if (kp) {
         const inn = {}, rcc = {}; for (const p of prods()) { inn[p.kode] = val(d, p.kode, 'inp'); rcc[p.kode] = val(d, p.kode, 'rc'); }
-        const u = uangNota(inn, rcc, Number($('#jBp', d)?.value) || 0), sk = v => n(Math.round(v * 10) / 10);
+        const u = uangNota(inn, rcc, 0), sk = v => n(Math.round(v * 10) / 10), B = bbHitung(d);
+        $$('[data-bbk]', d).forEach(r => { const q = Number($('[data-f=bb]', r).value) || 0; $('[data-i=bb]', r).textContent = q ? n(sak(q, berat(r.dataset.bbk))) + ' sak' : ''; });
+        const bs = $('#jBbS', d); if (bs) bs.innerHTML = B.total ? `Admin membeli dari petani <b>${rp(B.total)}</b> <span class="mut">(pupuk ${rp(B.rows.reduce((a, r) => a + r.pupuk, 0))} + koli ${rp(B.rows.reduce((a, r) => a + r.koli, 0))} + tambahan ${rp(B.rows.reduce((a, r) => a + r.tambah, 0))})</span><br>${B.total >= u.petani ? `Uang bersih ke petani: <b>${rp(B.total - u.petani)}</b>` : `Petani masih membayar: <b>${rp(u.petani - B.total)}</b>`}` : '';
         kp.innerHTML = `<div class="kop-r big"><span>Petani bayar</span><b>${rp(u.petani)}</b></div><div class="kop-s">pupuk ${rp(u.nilaiRc)} + koli ${sk(u.sakRc)} sak × ${rp(u.koli)}</div>
           <div class="kop-r"><span>Setor ke kasir</span><b>${rp(u.nilaiIn)}</b></div><div class="kop-s">${KODE.filter(k => inn[k] > 0).map(k => `${NAMA[k]} ${n(inn[k])} × ${rp(S.byKode[k]?.harga_jual)}`).join(' · ') || 'harga resmi i-pubers'}</div>
           ${(() => { let sakA = 0; $$('.pkb [data-pk]', d).forEach(r => sakA += (Number($('[data-f=am]', r).value) || 0) / berat(r.dataset.pk)); return `<div class="kop-r"><span>Koli (saat diambil)</span><b>${rp(u.koli * sakA)}</b></div><div class="kop-s">${sakA ? sk(sakA) + ' sak diambil × ' + rp(u.koli) : 'belum ada barang yang diambil, koli dibayar saat diambil'}</div>`; })()}
@@ -186,7 +203,8 @@ export function openJual(rec, edit) {
       $$('input', c).forEach(inp => inp.oninput = () => { if (inp.dataset.f === 'rc') touched[k] = true; calc(); });
       $$('[data-q]', c).forEach(b => b.onclick = () => { if (b.dataset.q === 'sisa') I_.value = Math.max(0, sisaK(k)); calc(); });
     });
-    const bp = $('#jBp', d); if (bp) bp.oninput = calc;
+    $$('#jBb input', d).forEach(i => i.oninput = calc);
+    const qb = $('#qBb', d); if (qb) qb.onclick = () => { $$('[data-bbk]', d).forEach(r => { $('[data-f=bb]', r).value = val(d, r.dataset.bbk, 'rc') || ''; }); calc(); };
     const qr = $('#qRc', d); if (qr) qr.onclick = () => { $$('[data-f=rc]', d).forEach(R => { R.value = $(`[data-k=${R.closest('.jr').dataset.k}] [data-f=inp]`, d).value; touched[R.closest('.jr').dataset.k] = true; }); calc(); };
     const wirePk = () => {
       $$('.pkb', d).forEach(b => {
@@ -239,8 +257,10 @@ export function openJual(rec, edit) {
       const blob = await new Promise(r => cv.toBlob(r, 'image/png')); const path = `${uid()}${uid()}.png`;
       const up = await sb.storage.from('ttd').upload(path, blob, { contentType: 'image/png' }); if (!up.error) ttd = path;
     }
+    const BB = isKoperasi() ? bbHitung(d) : null;
+    if (BB) for (const r of BB.rows) if (r.kg > val(d, r.k, 'rc') + 1e-9) { toast(`Dibeli dari petani (${NAMA[r.k]} ${n(r.kg)} kg) melebihi rencana`); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
     const picksOut = pk.filter(x => KODE.some(k => x.am[k] > 0)).map(x => ({ tgl: fromLocal(x.tgl), ...x.am }));
-    const p = { no, kios: S.kios, bayar_petani: Number($('#jBp', d)?.value) || 0, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
+    const p = { no, kios: S.kios, bayar_petani: Number(sale?.bayar_petani) || 0, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
     // "belum input" yang tidak terpakai semua: sisanya tetap jadi belum input (dicatat ulang setelah simpan)
     let sisaBi = null;
     if (p.hapus_bi) {
@@ -255,6 +275,14 @@ export function openJual(rec, edit) {
     }
     const { error } = await sb.rpc(sale ? 'ubah_penjualan2' : 'simpan_penjualan2', { p });
     if (error) { toast('Gagal: ' + error.message); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
+    if (BB && (BB.rows.length || bbLama.length)) {
+      const del = await sb.from('kas_admin').delete().eq('no_pesanan', no).eq('jenis', 'beli'); if (del.error) toast('Gagal hapus catatan beli lama: ' + del.error.message);
+      S.kas = S.kas.filter(r => !(r.jenis === 'beli' && (r.no_pesanan === no || (sale && r.no_pesanan === sale.no_pesanan))));
+      if (BB.rows.length) {
+        const rows = BB.rows.map(r => ({ jenis: 'beli', tahun: cur.tahun || S.tahun, kios_id: S.kios, tanggal: p.tanggal, id_produk: S.byKode[r.k].id, jumlah: r.kg, harga_kasir: r.hSak, koli: BB.kl, biaya_lain: Math.round(r.tambah), nominal: Math.round(r.nominal), keterangan: 'dibeli dari petani ' + cur.nama, no_pesanan: no }));
+        const ins = await sb.from('kas_admin').insert(rows).select(); if (ins.error) toast('Catatan beli dari petani gagal: ' + ins.error.message); else S.kas = [...S.kas, ...ins.data];
+      }
+    }
     if (sisaBi) {
       const last = S.bfK.filter(x => x.id_data === cur.id_data).map(x => x.tanggal_waktu).sort().pop() || new Date().toISOString();
       const r = { id_blmfoto: uid() + uid().slice(0, 2), tahun: cur.tahun, kios_id: S.kios, tanggal_waktu: last, id_data: cur.id_data, nama_petani: cur.nama, nik: cur.nik, nama_poktan: cur.poktan, komoditas: cur.komoditas, keterangan: 'sisa belum input dari ' + no, ...sisaBi };
@@ -313,7 +341,7 @@ export async function hapusSale(no) {
     const rows = picks.map(x => ({ id_blmfoto: uid() + uid().slice(0, 2), tahun: s.tahun || p.tahun || S.tahun, kios_id: s.kios_id || S.kios, tanggal_waktu: x.tanggal_waktu, id_data: s.id_data, nama_petani: s.nama_petani, nik: s.nik, nama_poktan: s.nama_poktan, komoditas: s.komoditas, keterangan: 'dari nota terhapus ' + no, urea: +x.urea || 0, phonska: +x.phonska || 0, organik: +x.organik || 0, za: +x.za || 0 }));
     const { error } = await sb.from('blum_foto').insert(rows); if (error) { toast('Gagal mengembalikan: ' + error.message); return false; }
   }
-  for (const t of ['keluar_gudang', 'diambil', 'detail', 'penjualan']) { const { error } = await sb.from(t).delete().eq('no_pesanan', no); if (error) { toast(error.message); return false; } }
+  for (const t of ['kas_admin', 'keluar_gudang', 'diambil', 'detail', 'penjualan']) { const { error } = await sb.from(t).delete().eq('no_pesanan', no); if (error) { toast(error.message); return false; } }
   toast(balik ? 'Penjualan dihapus, pengambilan kembali ke belum input' : 'Penjualan dihapus'); await done(); return true;
 }
 export function openAmbil(no) {
