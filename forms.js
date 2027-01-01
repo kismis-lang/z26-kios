@@ -256,7 +256,7 @@ export function openJual(rec, edit) {
   };
   const render = () => {
     const d = $('#drawer'); $('.bd', d).innerHTML = body();
-    $$('#jSave,#jSavePrint').forEach(b => b.disabled = !cur); wire();
+    $$('#jSave,#jSavePrint,#jSaveShare').forEach(b => b.disabled = !cur); wire();
   };
   const save = async cetak => {
     const d = $('#drawer'); if (!cur) return;
@@ -274,14 +274,14 @@ export function openJual(rec, edit) {
       if (v.inp > 0 || v.rc > 0) items.push({ id_produk: p.id, ...v });
     }
     if (!items.length) return toast('Isi jumlah dulu');
-    $$('#jSave,#jSavePrint').forEach(b => b.disabled = true);
+    $$('#jSave,#jSavePrint,#jSaveShare').forEach(b => b.disabled = true);
     let ttd = null; const cv = $('#sig', d);
     if (cv && cv.dataset.d) {
       const blob = await new Promise(r => cv.toBlob(r, 'image/png')); const path = `${uid()}${uid()}.png`;
       const up = await sb.storage.from('ttd').upload(path, blob, { contentType: 'image/png' }); if (!up.error) ttd = path;
     }
     const BB = isKoperasi() ? bbHitung(d) : null;
-    if (BB) for (const r of BB.rows) if (r.kg > val(d, r.k, 'rc') + 1e-9) { toast(`Dibeli dari petani (${NAMA[r.k]} ${n(r.kg)} kg) melebihi rencana`); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
+    if (BB) for (const r of BB.rows) if (r.kg > val(d, r.k, 'rc') + 1e-9) { toast(`Dibeli dari petani (${NAMA[r.k]} ${n(r.kg)} kg) melebihi rencana`); $$('#jSave,#jSavePrint,#jSaveShare').forEach(b => b.disabled = false); return; }
     const picksOut = pk.filter(x => KODE.some(k => x.am[k] > 0)).map(x => ({ tgl: fromLocal(x.tgl), ...x.am }));
     const p = { no, metode: $('#jMt', d)?.value || null, periode: cur.pt ? ptPilih(d) || null : null, kios: S.kios, bayar_petani: Number(sale?.bayar_petani) || 0, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
     // "belum input" yang tidak terpakai semua: sisanya tetap jadi belum input (dicatat ulang setelah simpan)
@@ -293,11 +293,11 @@ export function openJual(rec, edit) {
     }
     if (ganti) {
       const g = await sb.rpc('ganti_no_pesanan', { lama: sale.no_pesanan, baru: no });
-      if (g.error) { toast('Gagal ganti no. pesanan: ' + g.error.message); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
+      if (g.error) { toast('Gagal ganti no. pesanan: ' + g.error.message); $$('#jSave,#jSavePrint,#jSaveShare').forEach(b => b.disabled = false); return; }
       F_OPEN_RENAME(sale.no_pesanan, no);
     }
     const { error } = await sb.rpc(sale ? 'ubah_penjualan2' : 'simpan_penjualan2', { p });
-    if (error) { toast('Gagal: ' + error.message); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
+    if (error) { toast('Gagal: ' + error.message); $$('#jSave,#jSavePrint,#jSaveShare').forEach(b => b.disabled = false); return; }
     if (BB && (BB.rows.length || bbLama.length)) {
       const del = await sb.from('kas_admin').delete().eq('no_pesanan', no).eq('jenis', 'beli'); if (del.error) toast('Gagal hapus catatan beli lama: ' + del.error.message);
       S.kas = S.kas.filter(r => !(r.jenis === 'beli' && (r.no_pesanan === no || (sale && r.no_pesanan === sale.no_pesanan))));
@@ -312,12 +312,12 @@ export function openJual(rec, edit) {
       const e2 = (await sb.from('blum_foto').insert(r)).error; if (e2) toast('Sisa belum input gagal dicatat: ' + e2.message);
     }
     const m = NO_RE.exec(no); if (m) lsSet('noPref', m[1] + m[2]);
-    toast('Tersimpan'); closeDrawer(); await done(); if (cetak) cetakNota(no);
+    toast('Tersimpan'); closeDrawer(); await done(); if (cetak === 'bagi') bagikanNota(no); else if (cetak) cetakNota(no);
   };
   openDrawer(body(), {
     title: sale ? 'Ubah penjualan' : 'Tambah penjualan',
-    footer: `<button class="btn" data-close>Batal</button><button class="btn" id="jSave">Simpan</button><button class="btn pri" id="jSavePrint">${I.print} Simpan & cetak</button>`,
-    onOpen: d => { $('#jSave', d).onclick = () => save(false); $('#jSavePrint', d).onclick = () => save(true); $$('#jSave,#jSavePrint', d).forEach(b => b.disabled = !cur); wire(); },
+    footer: `<button class="btn" data-close>Batal</button><button class="btn" id="jSave">Simpan</button><button class="btn" id="jSaveShare">${I.share} Simpan & bagikan</button><button class="btn pri" id="jSavePrint">${I.print} Simpan & cetak</button>`,
+    onOpen: d => { $('#jSave', d).onclick = () => save(false); $('#jSavePrint', d).onclick = () => save(true); $('#jSaveShare', d).onclick = () => save('bagi'); $$('#jSave,#jSavePrint,#jSaveShare', d).forEach(b => b.disabled = !cur); wire(); },
   });
 }
 
@@ -334,10 +334,10 @@ export function openSale(no) {
     <div class="sec"><h3>Riwayat pengambilan</h3></div><div class="card list" style="padding:6px">${s.picks.length ? s.picks.map(r => `<div class="li" style="cursor:default"><div class="grow"><div class="sm b">${tglJam(r.tanggal_waktu)}</div><div class="sm mut">${KODE.filter(k => r[k] > 0).map(k => `${NAMA[k]} ${n(r[k])} kg`).join(' · ')}</div></div>${isMgr() ? `<button class="btn sm bad" data-delpick="${esc(r.id_kg)}">${I.trash}</button>` : ''}</div>`).join('') : '<span class="mut sm">Belum ada pengambilan</span>'}</div>
     ${s.keterangan ? `<div class="card" style="margin-top:9px;padding:9px">${esc(s.keterangan)}</div>` : ''}`,
     {
-      title: 'Detail penjualan', footer: `${isAdmin() ? '<button class="btn bad" id="dDel">Hapus</button>' : ''}<button class="btn" id="dEdit">${I.edit} Ubah</button><button class="btn" id="dPrint">${I.print} Nota</button><button class="btn pri" id="dAmbil">${I.truck} Catat ambil</button>`,
+      title: 'Detail penjualan', footer: `${isAdmin() ? '<button class="btn bad" id="dDel">Hapus</button>' : ''}<button class="btn" id="dEdit">${I.edit} Ubah</button><button class="btn" id="dPrint">${I.print} Nota</button><button class="btn" id="dShare">${I.share} Bagikan</button><button class="btn pri" id="dAmbil">${I.truck} Catat ambil</button>`,
       onOpen: d => {
         $('#cpNo', d).onclick = () => { navigator.clipboard?.writeText(s.no_pesanan); toast('No. pesanan disalin'); };
-        $('#dPrint', d).onclick = () => cetakNota(no); $('#dEdit', d).onclick = () => openJual(S.pid[s.id_data], s); $('#dAmbil', d).onclick = () => openAmbil(no);
+        $('#dPrint', d).onclick = () => cetakNota(no); $('#dShare', d).onclick = () => bagikanNota(no); $('#dEdit', d).onclick = () => openJual(S.pid[s.id_data], s); $('#dAmbil', d).onclick = () => openAmbil(no);
         const del = $('#dDel', d); if (del) del.onclick = async () => { if (await hapusSale(no)) closeDrawer(); };
         $$('[data-delpick]', d).forEach(b => b.onclick = async () => {
           if (!confirm('Hapus catatan pengambilan ini?')) return;
@@ -780,9 +780,13 @@ export async function bagikanNota(no) {
   T('bersubsidi.', W / 2, cardTop + cardH + 92, F_(500, 30), MUT, 'center');
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
   const file = new File([blob], `Nota_${no.replace(/\\/g, '-')}.jpg`, { type: 'image/jpeg' });
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Nota ' + no, text: `Bukti penyaluran pupuk bersubsidi ${no}` }); return; }
-  } catch (e) { if (e.name === 'AbortError') return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('Nota disimpan sebagai gambar');
+  // pratinjau dulu; tombol Bagikan memanggil menu bagikan HP (WhatsApp, dll.) langsung dari ketukan
+  const url = URL.createObjectURL(blob), bisa = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  openDrawer(`<img src="${url}" alt="Nota ${esc(no)}" style="width:100%;border-radius:12px;display:block">`, {
+    title: 'Bagikan nota', footer: `<button class="btn" id="nsSave">${I.download} Simpan gambar</button>${bisa ? `<button class="btn pri" id="nsShare">${I.share} Bagikan (WA)</button>` : ''}`,
+    onOpen: d => {
+      $('#nsSave', d).onclick = () => { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); toast('Gambar nota disimpan'); };
+      const b = $('#nsShare', d); if (b) b.onclick = async () => { try { await navigator.share({ files: [file], title: 'Nota ' + no }); } catch (e) { if (e.name !== 'AbortError') toast('Gagal membagikan: ' + e.message); } };
+    },
+  });
 }
