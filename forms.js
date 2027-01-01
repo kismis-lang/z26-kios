@@ -1,5 +1,9 @@
 import { $, $$, esc, n, rp, KODE, NAMA, tglJam, jam, ini, uid, toast, I, sak, kgsak, dtLocal, fromLocal, lsGet, lsSet, LOGO_MONO } from './util.js';
 import { sb, S, reloadTx, isMgr, isAdmin, sum, z, isKoperasi, uangNota, ptDari, PT_BULAN, sisaPt, ptBawaan } from './data.js';
+// metode penyaluran sesuai pilihan di i-Pubers
+export const METODE = ['Langsung', 'Diwakilkan keluarga', 'Diwakilkan petani penggarap', 'Petani meninggal (ahli waris)'];
+export const metodeDari = t => /keluarga/i.test(t) ? METODE[1] : /penggarap|kuasa/i.test(t) ? METODE[2] : /waris|meninggal/i.test(t) ? METODE[3] : /langsung/i.test(t) ? METODE[0] : null;
+const KET_K = { urea: 'urea', phonska: 'phonska', organik: 'organik', za: 'za' };
 import { hooks, openDrawer, closeDrawer, pickerHtml, wirePicker, ringkasPetani, berat } from './ui.js';
 import { berkasHtml, wireBerkas, ttdUrl } from './berkas.js';
 
@@ -69,6 +73,7 @@ async function scanAI(file, onStatus) {
   const nik = String(d.nik || '').replace(/\D/g, ''); if (nik.length === 16) r.nik = nik;
   if (/^\d{4}-\d{2}-\d{2}$/.test(d.tanggal || '')) r.tgl = d.tanggal + 'T' + (/^\d{1,2}[:.]\d{2}$/.test(d.jam || '') ? d.jam.replace('.', ':').padStart(5, '0') : '08:00');
   r.langsung = /langsung/i.test(d.metode || '');
+  r.metode = metodeDari(d.metode || d.jenis || '');
   const kom = /(jagung|padi|tebu)/i.exec(d.komoditas || ''); if (kom) r.kom = kom[1].toLowerCase();
   const pt = Number(d.periode) || Number((/(?:MT|PT|periode tanam)\s*(\d)/i.exec(d.komoditas || '') || [])[1]); if (pt >= 1 && pt <= 3) r.pt = pt;
   for (const p of d.produk || []) { const k = kodeProduk(p.nama), kg = Number(String(p.kg ?? '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.')); if (k && kg > 0) r.items[k] = (r.items[k] || 0) + kg; }
@@ -146,6 +151,7 @@ export function openJual(rec, edit) {
     return `${ringkasPetani(cur)}${sale ? '' : scanBar}
     <div class="row2"><div class="fld"><label>No. pesanan ${sale ? '(boleh diganti, harus unik)' : '(otomatis, boleh diubah)'}</label><input class="in b" id="jNo" placeholder="mis. S0CFJ1\\7002OW" value="${esc(sale?.no_pesanan || pend?.no || nextNo())}" autocomplete="off"></div>
     <div class="fld"><label>Tanggal & jam transaksi</label><input class="in" id="jTg" type="datetime-local" value="${pend?.tgl || dtLocal(sale?.tanggal_waktu || new Date())}"></div></div>
+    <div class="fld"><label>Metode penyaluran</label><select class="in" id="jMt">${METODE.map(m => `<option ${(sale?.metode || pend?.metode || 'Langsung') === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
     ${cur.pt ? ptHtml(sale?.periode || pend?.pt || ptBawaan(cur, pend?.tgl || sale?.tanggal_waktu || new Date(), sale)) : ''}
     ${bi > 0 ? `<label class="card" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;padding:9px"><input type="checkbox" id="jBi" ${picks.some(x => x.bf) ? 'checked' : ''}><span><b>Sudah mengambil sebelum diinput</b><br><span class="sm">${KODE.filter(k => cur.bi[k] > 0).map(k => `${NAMA[k]} ${n(cur.bi[k])} kg`).join(' · ')} — dimasukkan sebagai pengambilan (sesuai tanggal catatannya). Kalau jumlahnya dikurangi, sisanya tetap tercatat sebagai Belum input.</span></span></label>` : ''}
     ${P.length ? `${sec(1, 'Input (aplikasi resmi)', 'Jumlah yang diinput di aplikasi pupuk resmi. Mengurangi stok resmi dan kuota.', '', P.map(p => row(p, 'inp', sale ? sale.in[p.kode] || '' : (pend?.items?.[p.kode] || ''), `<button class="btn sm" data-q="sisa" title="Isi sisa kuota">Sisa</button>`)).join(''))}
@@ -277,7 +283,7 @@ export function openJual(rec, edit) {
     const BB = isKoperasi() ? bbHitung(d) : null;
     if (BB) for (const r of BB.rows) if (r.kg > val(d, r.k, 'rc') + 1e-9) { toast(`Dibeli dari petani (${NAMA[r.k]} ${n(r.kg)} kg) melebihi rencana`); $$('#jSave,#jSavePrint').forEach(b => b.disabled = false); return; }
     const picksOut = pk.filter(x => KODE.some(k => x.am[k] > 0)).map(x => ({ tgl: fromLocal(x.tgl), ...x.am }));
-    const p = { no, periode: cur.pt ? ptPilih(d) || null : null, kios: S.kios, bayar_petani: Number(sale?.bayar_petani) || 0, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
+    const p = { no, metode: $('#jMt', d)?.value || null, periode: cur.pt ? ptPilih(d) || null : null, kios: S.kios, bayar_petani: Number(sale?.bayar_petani) || 0, tanggal: fromLocal($('#jTg', d).value), id_data: cur.id_data, ttd, ket: $('#jKet', d).value || null, items, picks: picksOut, hapus_bi: !!($('#jBi', d) && $('#jBi', d).checked) };
     // "belum input" yang tidak terpakai semua: sisanya tetap jadi belum input (dicatat ulang setelah simpan)
     let sisaBi = null;
     if (p.hapus_bi) {
@@ -453,13 +459,20 @@ export function openPetaniForm(rec, nikPreset, person) {
   const hasTx = person ? (S.penRaw.some(x => ids.includes(x.id_data)) || S.kg.some(x => ids.includes(x.id_data)) || S.bf.some(x => ids.includes(x.id_data))) : false;
   const src = rec || (nikPreset ? { ...(S.byNik[nikPreset]?.[0] || {}), id_data: null, poktan: '', komoditas: '', luas_lahan: '', q: z(), kuota_urea: '', kuota_phonska: '', kuota_organik: '', kuota_za: '', keterangan: '' } : { nama: '', nik: '', alamat: '', tempat_lahir: '', tanggal_lahir: '', komoditas: '', poktan: '', luas_lahan: '', kuota_urea: '', kuota_phonska: '', kuota_organik: '', kuota_za: '', keterangan: '', dpt: '' });
   const poktans = [...new Set(S.petani.map(p => p.poktan).filter(Boolean))].sort(), koms = [...new Set(S.petani.map(p => p.komoditas).filter(Boolean))].sort();
+  // kuota per periode tanam (mulai 2027): dari kuota_pt, atau kuota lama dianggap PT 1
+  const pakaiPt = !person && (S.tahun >= 2027 || src.kuota_pt);
+  const ptAwal = Object.fromEntries(KODE.map(k => [k, (src.kuota_pt?.[k] || [Number(src['kuota_' + k]) || 0, 0, 0]).map(Number)]));
+  const sumPt = a => a.reduce((x, y) => x + (Number(y) || 0), 0);
   const f = (id, lab, val, type = 'text', extra = '') => `<div class="fld"><label>${lab}</label><input class="in" id="${id}" type="${type}" value="${esc(val ?? '')}" ${extra}></div>`;
   openDrawer(`${f('pNama', 'Nama petani', src.nama)}${f('pNik', 'NIK', src.nik, 'text', 'inputmode="numeric" maxlength="16"')}${f('pAlamat', 'Alamat', src.alamat)}
     <div class="row2">${f('pTmp', 'Tempat lahir', src.tempat_lahir)}${f('pTgl', 'Tanggal lahir', src.tanggal_lahir, 'date')}</div>
     ${person ? '<p class="mut sm">Perubahan nama, NIK, alamat, dan TTL berlaku untuk semua data petani ini (semua poktan & komoditas). Ubah kuota/poktan lewat ikon pensil di dalam komoditasnya.</p>' + (hasTx ? `<p class="sm warn">Petani ini sudah punya transaksi di tahun ${S.tahun}, jadi tidak bisa dihapus. Cukup ubah (kurangi / tambah) kuotanya.</p>` : isMgr() ? `<p class="sm mut">Tidak ada transaksi di tahun ${S.tahun}: petani ini boleh dihapus dari tahun ${S.tahun}.</p>` : '') : `    <div class="row2"><div class="fld"><label>Kelompok tani (poktan)</label><input class="in" id="pPok" list="dlPok" value="${esc(src.poktan || '')}"><datalist id="dlPok">${poktans.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       <div class="fld"><label>Komoditas</label><input class="in" id="pKom" list="dlKom" value="${esc(src.komoditas || '')}"><datalist id="dlKom">${koms.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>
     ${f('pLuas', 'Luas lahan (ha)', src.luas_lahan, 'number', 'step="0.01"')}
-    <div class="row2">${KODE.map(k => f('pK_' + k, `Kuota ${NAMA[k]} (kg)`, src['kuota_' + k], 'number')).join('')}</div>
+    ${pakaiPt ? `<div class="fld"><label>Kuota per periode tanam (kg)</label><div class="tw"><table class="dn ptq"><tr><th></th>${[1, 2, 3].map(i => `<th class="num">PT ${i}<div class="mut">${PT_BULAN[i]}</div></th>`).join('')}<th class="num">Total</th></tr>
+      ${KODE.map(k => `<tr class="c-${k}"><td><i class="dot"></i>${NAMA[k]}</td>${[0, 1, 2].map(i => `<td><input class="in num" type="number" inputmode="numeric" min="0" id="pQ_${k}_${i}" value="${ptAwal[k][i] || ''}"></td>`).join('')}<td class="num"><b id="pT_${k}">${n(sumPt(ptAwal[k]))}</b></td></tr>`).join('')}</table></div>
+      <div class="mut sm">Total setahun = PT 1 + PT 2 + PT 3. Perubahan kuota otomatis dicatat di keterangan.</div></div>`
+    : `<div class="row2">${KODE.map(k => f('pK_' + k, `Kuota ${NAMA[k]} (kg)`, src['kuota_' + k], 'number')).join('')}</div>`}
     ${f('pKet', 'Keterangan', src.keterangan)}`}
     ${rec ? '' : '<p class="mut sm">Tips: kalau NIK ini sudah punya data di komoditas/poktan lain, tambahkan sebagai data baru dengan NIK yang sama.</p>'}
     ${person && rec.nik ? berkasHtml(rec.nik) : person ? '<p class="sm mut">Isi NIK dulu untuk bisa menyimpan tanda tangan, KTP, dan KK.</p>' : ''}`,
@@ -467,6 +480,7 @@ export function openPetaniForm(rec, nikPreset, person) {
       title: person ? (isAdmin() ? 'Ubah data petani' : 'Data petani') : rec ? 'Ubah komoditas / kuota' : 'Tambah petani', footer: (person && isAdmin() && !hasTx ? '<button class="btn bad" id="pDel">Hapus petani</button><span class="sp"></span>' : '') + '<button class="btn" data-close>Batal</button><button class="btn pri" id="pS">Simpan</button>',
       onOpen: d => {
         if (person && rec.nik) wireBerkas(d, rec.nik);
+        if (pakaiPt) $$('.ptq input', d).forEach(i => i.oninput = () => KODE.forEach(k => $('#pT_' + k, d).textContent = n([0, 1, 2].reduce((a, j) => a + (Number($(`#pQ_${k}_${j}`, d).value) || 0), 0))));
         if (!isAdmin()) { $$('.bd > .fld input, .bd > .row2 input, .bd > .fld select', d).forEach(i => i.disabled = true); const s0 = $('#pS', d); if (s0) s0.remove(); }
         const dl = $('#pDel', d);
         if (dl) dl.onclick = async () => {
@@ -488,7 +502,25 @@ export function openPetaniForm(rec, nikPreset, person) {
             toast('Tersimpan'); closeDrawer(); await done(); return;
           }
           const row = { nama: v('pNama'), nik: v('pNik') || null, alamat: v('pAlamat') || null, tempat_lahir: v('pTmp') || null, tanggal_lahir: v('pTgl') || null, poktan: v('pPok') || null, komoditas: v('pKom') || null, luas_lahan: v('pLuas') === '' ? null : Number(v('pLuas')), keterangan: v('pKet') || null };
-          KODE.forEach(k => row['kuota_' + k] = Number(v('pK_' + k)) || 0);
+          if (pakaiPt) {
+            const pt = Object.fromEntries(KODE.map(k => [k, [0, 1, 2].map(j => Number($(`#pQ_${k}_${j}`, d).value) || 0)]));
+            row.kuota_pt = pt; KODE.forEach(k => row['kuota_' + k] = sumPt(pt[k]));
+            // catat perubahan kuota di keterangan supaya kelihatan apa yang berubah
+            const tgl0 = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+            const kg = x => String(x).replace('.', ',');
+            if (rec) {
+              const ch = KODE.map(k => { const a = ptAwal[k], b = pt[k], ta = Number(rec['kuota_' + k]) || 0, tb = sumPt(b); if (ta === tb && a.every((x, j) => x === b[j])) return null;
+                const det = [0, 1, 2].filter(j => a[j] !== b[j]).map(j => `PT${j + 1} ${kg(a[j])}→${kg(b[j])}`).join(', ');
+                return `${KET_K[k]} ${kg(ta)}→${kg(tb)}${det ? ` (${det})` : ''}`; }).filter(Boolean);
+              const luas0 = rec.luas_lahan == null ? null : Number(rec.luas_lahan);
+              if (luas0 !== row.luas_lahan && !(luas0 == null && row.luas_lahan == null)) ch.push(`luas ${kg(luas0 ?? 0)}→${kg(row.luas_lahan ?? 0)} ha`);
+              if (ch.length) {
+                const log = `Diubah ${tgl0}: ${ch.join(', ')}`;
+                row.keterangan = row.keterangan && row.keterangan !== (rec.keterangan || '') ? row.keterangan : [log, rec.keterangan].filter(Boolean).join(' · ');
+                if (rec.rdkk !== 'baru') row.rdkk = 'berubah';
+              }
+            } else { row.rdkk = 'baru'; row.keterangan = [`Petani baru, ditambah ${tgl0}`, row.keterangan].filter(Boolean).join(' · '); }
+          } else KODE.forEach(k => row['kuota_' + k] = Number(v('pK_' + k)) || 0);
           let error;
           if (rec) ({ error } = await sb.from('petani').update(row).eq('id_data', rec.id_data));
           else { const id = ++S.maxId; ({ error } = await sb.from('petani').insert({ id_data: id, tahun: S.tahun, ...row })); }
@@ -702,4 +734,55 @@ export function openImporRekap() {
         };
       }
     });
+}
+
+// ===== nota untuk dibagikan (WhatsApp) — gambar seperti bukti penyaluran i-Pubers =====
+let fontNota = null;
+async function muatFontNota() {
+  if (fontNota) return fontNota;
+  const url = w => `https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5/files/plus-jakarta-sans-latin-${w}-normal.woff2`;
+  fontNota = Promise.all([500, 700].map(w => new FontFace('NotaJakarta', `url(${url(w)})`, { weight: String(w) }).load().then(f => document.fonts.add(f)))).then(() => 'NotaJakarta').catch(() => 'system-ui');
+  return fontNota;
+}
+export async function bagikanNota(no) {
+  const pj = S.sale[no]; if (!pj) return toast('Penjualan tidak ditemukan');
+  toast('Menyiapkan nota…');
+  const FF = await muatFontNota(), F_ = (w, px) => `${w} ${px}px ${FF}, system-ui, sans-serif`;
+  const rows = S.det.filter(r => r.no_pesanan === no).map(r => ({ nama: String(S.byId[r.id_produk]?.nama || r.nama_produk || '').replace(/^pupuk\s+/i, ''), q: Number(r.jumlah), h: Number(r.harga_satuan), sub: Number(r.subtotal) }));
+  const total = rows.reduce((a, r) => a + r.sub, 0);
+  let ttd = null;
+  try { const u = pj.nik ? await ttdUrl(pj.nik) : ''; const src = u || (pj.ttd_path ? (await sb.storage.from('ttd').createSignedUrl(pj.ttd_path, 600)).data?.signedUrl : ''); if (src) ttd = await createImageBitmap(await (await fetch(src)).blob()); } catch { ttd = null; }
+  const rpx = v => 'Rp ' + Math.round(v).toLocaleString('id-ID'), nn = v => Number(v).toLocaleString('id-ID');
+  const d = new Date(pj.tanggal_waktu), bln = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+  const tgl = `${jam(pj.tanggal_waktu).replace(':', '.')}  •  ${bln}`;
+  const W = 1036, RH = 98, PH = 138, TH = 110;
+  const cardTop = 148, cardH = RH * 3 + PH * rows.length + TH + 380, H = cardTop + cardH + 150;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const T = (t, x, y, font, col, al = 'left') => { g.font = font; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+  const INK = '#1c1c1c', MUT = '#5d5d5d', LINE = '#ececec';
+  g.fillStyle = '#f2f2f2'; rr(0, 0, W, H, 26); g.fill();
+  const s = S.set;
+  T(`${String(s.nama_kios || 'Kios').toUpperCase()}${s.kode_kios ? '  ·  ' + s.kode_kios : ''}`, 40, 58, F_(700, 38), INK);
+  T(`Bukti penyaluran pupuk bersubsidi  ·  ${no}`, 40, 101, F_(500, 32), MUT);
+  g.fillStyle = '#fff'; rr(6, cardTop, W - 12, cardH, 30); g.fill();
+  let y = cardTop;
+  const garis = yy => { g.fillStyle = LINE; g.fillRect(6, yy, W - 12, 2); };
+  const baris = (l, v) => { T(l, 40, y + RH / 2, F_(500, 32), MUT); T(v, W - 40, y + RH / 2, F_(700, 32), INK, 'right'); y += RH; garis(y); };
+  baris('Tanggal', tgl); baris('Penerima manfaat', pj.nama_petani || '-'); baris('NIK', pj.nik || '-');
+  for (const r of rows) { T(r.nama, 40, y + 48, F_(700, 34), INK); T(`${nn(r.q)} kg × ${rpx(r.h)}`, 40, y + 92, F_(500, 32), MUT); T(rpx(r.sub), W - 40, y + PH / 2, F_(500, 33), INK, 'right'); y += PH; garis(y); }
+  T('Total pembayaran', 40, y + TH / 2, F_(700, 34), INK); T(rpx(total), W - 40, y + TH / 2, F_(700, 44), INK, 'right'); y += TH; garis(y);
+  T('Tanda tangan penerima manfaat', 40, y + 56, F_(500, 32), MUT);
+  const bx = 40, by = y + 98, bw = W - 80, bh = 240;
+  g.strokeStyle = '#d9d9d9'; g.lineWidth = 2; rr(bx, by, bw, bh, 26); g.stroke();
+  if (ttd) { const sc = Math.min((bw - 60) / ttd.width, (bh - 40) / ttd.height, 1.6), tw = ttd.width * sc, th = ttd.height * sc; g.drawImage(ttd, bx + (bw - tw) / 2, by + (bh - th) / 2, tw, th); }
+  T('Terima kasih. Simpan struk ini sebagai bukti penyaluran pupuk', W / 2, cardTop + cardH + 48, F_(500, 30), MUT, 'center');
+  T('bersubsidi.', W / 2, cardTop + cardH + 92, F_(500, 30), MUT, 'center');
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+  const file = new File([blob], `Nota_${no.replace(/\\/g, '-')}.jpg`, { type: 'image/jpeg' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Nota ' + no, text: `Bukti penyaluran pupuk bersubsidi ${no}` }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Nota disimpan sebagai gambar');
 }

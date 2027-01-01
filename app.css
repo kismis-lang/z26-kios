@@ -587,3 +587,6 @@ table.bt tr.click{cursor:pointer}table.bt tr.click:active{background:var(--a-sof
 .ptr .bad{color:var(--bad)}
 .pt-c{cursor:pointer}.pt-c small{opacity:.7;margin-left:3px}
 .ket.rdkk-baru{color:var(--ok)}.ket.rdkk-berubah{color:var(--warn,#e0a030)}.ket.rdkk-hapus{color:var(--bad)}
+
+.pt-m{cursor:pointer}.pt-m.now{outline:2px solid var(--acc,#3b82f6);outline-offset:-2px}
+.pt-m .pg.s{margin:2px 0 4px}

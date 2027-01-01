@@ -109,7 +109,7 @@ export function compute() {
   for (const r of S.petaniRaw) {
     if (S.pkAll && S.pkAll.length && r.poktan && !PK.has(r.poktan)) continue;
     const kn = kiosPoktan(r.poktan, acuan);
-    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), bb: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null, pt: r.kuota_pt ? Object.fromEntries(KODE.map(k => [k, (r.kuota_pt[k] || [0, 0, 0]).map(Number)])) : null, inPt: Object.fromEntries(KODE.map(k => [k, [0, 0, 0]])) };
+    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), bb: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null, pt: r.kuota_pt ? Object.fromEntries(KODE.map(k => [k, (r.kuota_pt[k] || [0, 0, 0]).map(Number)])) : null, inPt: Object.fromEntries(KODE.map(k => [k, [0, 0, 0]])), baPt: Object.fromEntries(KODE.map(k => [k, [0, 0, 0]])) };
   }
   for (const r of S.penRaw) SL[r.no_pesanan] = { ...r, mine: mine(r), in: z(), rc: z(), ak: z(), ba: z(), bb: z(), picks: [] };
   const kd = id => S.byId[id]?.kode;
@@ -132,6 +132,7 @@ export function compute() {
   for (const r of S.bf) { const p = P[r.id_data], m = mine(r); if (p) for (const k of KODE) { p.biAll[k] += +r[k] || 0; if (m) p.bi[k] += +r[k] || 0; } }
   for (const s of Object.values(SL)) {
     for (const k of KODE) s.ba[k] = Math.max(0, s.rc[k] - s.ak[k] - s.bb[k]);
+    { const pe = +s.periode, pp = P[s.id_data]; if (pp && s.mine && pe >= 1 && pe <= 3) for (const k of KODE) pp.baPt[k][pe - 1] += s.ba[k]; }
     const p = P[s.id_data]; if (p) { p.n++; if (s.mine) for (const k of KODE) p.ba[k] += s.ba[k]; if (!p.last || s.tanggal_waktu > p.last) p.last = s.tanggal_waktu; }
     s.picks.sort((a, b) => String(a.tanggal_waktu).localeCompare(String(b.tanggal_waktu)));
   }

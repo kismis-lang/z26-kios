@@ -1,7 +1,7 @@
 import { $, $$, esc, n, rp, KODE, NAMA, tgl, tglJam, ini, pct, uid, toast, I, lsGet, lsSet, debounce, tglWIB, sak, jam, dtLocal, fromLocal } from './util.js';
-import { sb, S, loadProfile, loadAll, reloadTx, loadTahun, isMgr, isAdmin, isSuper, bisaPindahKios, namaKios, isKoperasi, uangNota, hargaNota, all, ringkasHariIni, totalBelum, stokProduk, perPoktan, penjualan14Hari, sum, z, ptDari } from './data.js';
+import { sb, S, loadProfile, loadAll, reloadTx, loadTahun, isMgr, isAdmin, isSuper, bisaPindahKios, namaKios, isKoperasi, uangNota, hargaNota, all, ringkasHariIni, totalBelum, stokProduk, perPoktan, penjualan14Hari, sum, z, ptDari, sisaPt, PT_BULAN } from './data.js';
 import { hooks, nav, openDrawer, closeDrawer, isDrawerOpen, barHtml, lbar, berat, kgSak } from './ui.js';
-import { hapusSale, hapusBf, openJual, openSale, openAmbil, openBelumInput, openPetaniForm, openDptForm, cetakNota, openHitung, openImporRekap } from './forms.js';
+import { hapusSale, hapusBf, openJual, openSale, openAmbil, openBelumInput, openPetaniForm, openDptForm, cetakNota, openHitung, openImporRekap, bagikanNota } from './forms.js';
 import { exportPetani, exportPenjualan, openImportPetani } from './xls.js';
 import { openImporBerkas, bukaBerkas, unggahStok } from './berkas.js';
 
@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.6', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.7', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -273,6 +273,17 @@ function beranda(el) {
   const baL = perNik(p => tanpaOrg(p.ba)), biL = perNik(p => tanpaOrg(p.bi));
   const pList = (L, go) => L.slice(0, 6).map(o => `<div class="bl" data-nik="${esc(o.key)}"><span class="grow t"><b>${esc(o.nama)}</b> <span class="mut sm">${esc([...o.pok].join(', '))}</span></span><span class="sm r">${AK.filter(k => o.v[k]).map(k => `<span class="c-${k}"><i class="dot"></i>${n(sak(o.v[k], berat(k)))}</span>`).join(' ')} <span class="mut">sak</span></span></div>`).join('') + (L.length > 6 ? `<div class="r"><button class="btn sm" data-go="${go}">Semua ${L.length} petani ›</button></div>` : '');
   const sel = st.filter(x => AK.includes(x.k));
+  // ringkasan per periode tanam (RDKK 2027): alokasi, terinput, sisa, petani belum tebus, titipan
+  const ptNow = ptDari(), adaPt = S.petani.some(p => p.pt);
+  const ptSum = adaPt ? [1, 2, 3].map(pt => {
+    const o = { pt, q: z(), in: z(), ba: z(), nAl: new Set(), nBlm: new Set() };
+    for (const p of S.petani) { if (!p.pt) continue; let al = 0, inn = 0; for (const k of KODE) { const a = p.pt[k][pt - 1] || 0, i = p.inPt[k][pt - 1] || 0; o.q[k] += a; o.in[k] += i; o.ba[k] += p.baPt[k][pt - 1] || 0; if (k !== 'organik') { al += a; inn += i; } } const key = p.nik || p.id_data; if (al > 0) { o.nAl.add(key); if (!inn) o.nBlm.add(key); } }
+    return o;
+  }) : [];
+  const ptCard = adaPt ? `<div class="card"><div class="sec" style="margin-top:0"><h3>Periode tanam</h3><span class="mut sm">input / alokasi (sak) · berjalan: PT ${ptNow}</span></div>
+    <div class="grid g3 ptg">${ptSum.map(o => `<div class="mini pt-m ${o.pt === ptNow ? 'now' : ''}" data-ptgo="${o.pt}"><div class="sec" style="margin:0"><b>PT ${o.pt}</b><span class="mut sm">${PT_BULAN[o.pt]}</span></div>
+      ${AK.filter(k => o.q[k] || o.in[k]).map(k => `<div class="kl c-${k}"><i class="dot"></i>${NAMA[k]} <b>${n(Math.round(o.in[k] / berat(k)))}</b><span class="mut">/${n(Math.round(o.q[k] / berat(k)))}</span> <span class="mut sm">sisa ${n(Math.round((o.q[k] - o.in[k]) / berat(k)))}</span></div><div class="pg s"><i style="width:${pct(o.in[k], o.q[k])}%"></i></div>`).join('') || '<div class="mut sm">tidak ada alokasi</div>'}
+      <div class="sm" style="margin-top:6px">${n(o.nAl.size)} petani · <b class="${o.nBlm.size ? 'warn' : 'ok'}">${n(o.nBlm.size)}</b> belum tebus${sum(tanpaOrg(o.ba)) ? ` · titipan ${AK.filter(k => k !== 'organik' && o.ba[k]).map(k => NAMA[k] + ' ' + n(sak(o.ba[k], berat(k)))).join(', ')} sak` : ''}</div></div>`).join('')}</div></div>` : '';
   el.innerHTML = `
   <div class="hello"><div><b>${HARI[now.getDay()]}, ${tgl(now)}</b><div class="mut sm">Data tahun ${S.tahun} · ${n(Object.keys(S.byNik).length)} petani · ${n(S.pen.length)} transaksi · <span title="Versi aplikasi">v${VERSI}</span></div></div></div>
   <div class="dash">
@@ -290,6 +301,7 @@ function beranda(el) {
     <div class="card"><div class="sec" style="margin-top:0"><h3><span class="bad">●</span> Belum input <span class="mut sm">sudah diambil, belum diinput</span></h3><button class="btn sm" data-go="belum:bi">${biL.length} petani ›</button></div>
       <div class="kls">${lines(tanpaOrg(b.bi), 'tidak ada')}</div>${biL.length ? `<div class="bls">${pList(biL, 'belum:bi')}</div>` : ''}</div>
 
+  ${ptCard}
   <div class="card"><div class="sec" style="margin-top:0"><h3>Stok</h3><button class="btn sm" data-go="gudang">Gudang ›</button></div>
     <div class="tw"><table class="dn bt"><tr><th>Pupuk</th><th class="num">Gudang</th><th class="num">i-pubers</th><th class="num">Selisih</th><th class="num">Lebih/kurang</th></tr>
     ${sel.map(x => `<tr class="c-${x.k}"><td><i class="dot"></i>${NAMA[x.k]}${x.fisik < batas && x.masuk > 0 ? ' <span class="tag bad">menipis</span>' : ''}</td><td class="num">${n(x.fisik)}<div class="mut">${n(sak(x.fisik, berat(x.k)))} sak</div></td><td class="num">${n(x.sistem)}<div class="mut">${n(sak(x.sistem, berat(x.k)))} sak</div></td><td class="num ${x.selisih < 0 ? 'bad' : ''}">${n(x.selisih)}<div class="mut">${n(sak(x.selisih, berat(x.k)))} sak</div></td><td class="num b ${x.lebih < 0 ? 'bad' : 'ok'}">${n(x.lebih)}<div class="mut">${n(sak(x.lebih, berat(x.k)))} sak</div></td></tr>`).join('')}</table></div>
@@ -315,10 +327,11 @@ function beranda(el) {
   wireCommon(el);
   $$('[data-nik]', el).forEach(c => c.onclick = () => hooks.openNik(c.dataset.nik));
   $$('[data-pok]', el).forEach(c => c.onclick = () => { F.q = ''; F.kom = ''; F.st = ''; F.poktan = c.dataset.pok; F.lim = 60; go('petani', { force: true }); });
+  $$('[data-ptgo]', el).forEach(c => c.onclick = () => { F.q = ''; F.kom = ''; F.poktan = ''; F.pt = c.dataset.ptgo; F.st = 'belum'; F.lim = 60; go('petani', { force: true }); });
   $$('[data-per]', el).forEach(c => c.onclick = () => { F.per = c.dataset.per; beranda(el); const k = $('.dash>.card', el); k.classList.add('flash'); countUp(k); });
   $$('[data-evk]', el).forEach(c => c.onclick = () => { const o = ev.find(x => x.o.key === c.dataset.evk)?.o; if (!o) return; F.aq = o.nama; F.aj = ''; abOpen.add(o.key); go('ambil'); });
 }
-const saleRow = x => `<div class="li" data-no="${esc(x.no_pesanan)}"><div class="av">${esc(ini(x.nama_petani))}</div><div class="grow"><div class="t b">${esc(x.nama_petani)} <span class="mut sm">· ${esc(x.komoditas)}${x.periode ? ' · PT ' + x.periode : ''}</span></div><div class="mut sm t">${esc(x.no_pesanan)} · ${tglJam(x.tanggal_waktu)}</div></div>
+const saleRow = x => `<div class="li" data-no="${esc(x.no_pesanan)}"><div class="av">${esc(ini(x.nama_petani))}</div><div class="grow"><div class="t b">${esc(x.nama_petani)} <span class="mut sm">· ${esc(x.komoditas)}${x.periode ? ' · PT ' + x.periode : ''}${x.metode && x.metode !== 'Langsung' ? ' · ' + esc(x.metode) : ''}</span></div><div class="mut sm t">${esc(x.no_pesanan)} · ${tglJam(x.tanggal_waktu)}</div></div>
   ${(() => { const p = S.pid[x.id_data]; return p ? `<button class="btn xs pn" data-pnik="${esc(p.nik || 'id' + p.id_data)}" title="Buka data petani">${I.users}</button>` : ''; })()}
   <div class="r"><div class="b">${rp(x.total_harga)}</div>${sum(x.ba) > 0 ? '<span class="tag warn">belum ambil</span>' : '<span class="tag ok">selesai</span>'}</div></div>`;
 function wireCommon(el) {
@@ -379,12 +392,15 @@ function saleDetail(no, r) {
         ${adaBa ? baBlock(s.ba, 'titipan petani di gudang (bukan milik kios)') : (bbL ? '<div class="ok">Tidak ada titipan: rencana sudah diambil / dijual ke admin.</div>' : '<div class="ok">Semua rencana sudah diambil.</div>')}</div>` : ''}</div>`;
   const ku = isKoperasi() && s.mine ? uangNota(s.in, s.rc, s.bayar_petani, hargaNota(no)) : null;
   const kopL = ku ? `<div class="kopl"><span>Petani bayar <b>${rp(ku.petani)}</b></span><span>Setor kasir <b>${rp(ku.nilaiIn)}</b></span><span>${ku.talang < 0 ? 'Admin terima lebih' : 'Ditalangi admin'} <b>${rp(Math.abs(ku.talang))}</b></span></div>` : '';
-  return `<div class="lvb">${tblRows(inp)}${kopL}
+  const info = [s.metode ? 'Metode: ' + s.metode : '', s.periode ? 'Periode tanam ' + s.periode : ''].filter(Boolean).join(' · ');
+  return `<div class="lvb">${info ? `<div class="mut sm" style="margin-bottom:4px">${esc(info)}</div>` : ''}${tblRows(inp)}${kopL}
     <div class="lv lv4 ${o1 ? 'open' : ''}"><div class="tap tot" data-tog="t:${esc(no)}"><span class="chev">›</span><b>Total Harga</b><span class="sp"></span><b>${rp(s.total_harga)}</b></div>
     ${o1 ? `<div class="lvb"><div class="slh2"><b>Rencana</b>${kios.length ? ` <span class="mut">(${esc(kios.join(', '))})</span>` : ''}<span class="sp"></span>${rcR.length ? `<button class="btn xs" data-cetak="${esc(no)}|rencana" title="Cetak rencana">${I.print}</button>` : ''}</div>
       ${rcR.length ? tblRows(rcR) + ambilBox : `<div class="mut">Tidak ada rencana: semua milik kios.</div>`}</div>` : ''}</div></div>`;
 }
-const RDKK_TAG = { baru: '<span class="tag ok">RDKK baru</span>', berubah: '<span class="tag warn">RDKK berubah</span>', hapus: '<span class="tag bad">tidak di RDKK</span>' };
+const ptKol = (o, pt) => { const r = z(); if (o) for (const k of KODE) r[k] = o[k]?.[pt - 1] || 0; return r; };
+const KET_RDKK = /^(RDKK |Diubah |Petani baru)/;
+const RDKK_TAG = { baru: '<span class="tag ok">petani baru</span>', berubah: '<span class="tag warn">kuota berubah</span>', hapus: '<span class="tag bad">tidak di RDKK</span>' };
 function komHtml(r) {
   const open = F.open.has('r:' + r.id_data);
   const sales = S.penAll.filter(s => s.id_data === r.id_data);
@@ -394,10 +410,10 @@ function komHtml(r) {
     const ket = ketOtomatis(r);
     body = `<div class="lvb">${pupukRows(r)}
       <div class="sub"><b>Riwayat</b>${sales.length ? '' : ' <span class="mut">belum ada penjualan</span>'}</div>
-      ${sales.map((s, i) => { const o = F.open.has('s:' + s.no_pesanan); return `<div class="lv lv3 ${o ? 'open' : ''}"><div class="tap" data-tog="s:${esc(s.no_pesanan)}"><span class="chev">›</span><span class="mut">${sales.length - i}.</span><span class="nop"><b>${esc(s.no_pesanan)}</b><span class="mut">${tglJam(s.tanggal_waktu)} · <b class="ink">${rp(s.total_harga)}</b>${s.periode ? ` · PT ${s.periode}` : ''}</span></span><span class="sp"></span>${!s.mine ? `<span class="tag kng">di ${esc(namaKios(s.kios_id).split(' (')[0])}</span>` : sum(s.ba) > 0 ? '<span class="tag warn">blm ambil</span>' : ''}${s.mine ? `<button class="btn xs" data-esale="${esc(s.no_pesanan)}" title="Ubah input / rencana / pengambilan">${I.edit}</button><button class="btn xs bad" data-sdel="${esc(s.no_pesanan)}" title="Hapus penjualan">${I.trash}</button>` : ''}<button class="btn xs" data-cetak="${esc(s.no_pesanan)}|input" title="Cetak nota">${I.print}</button></div>${o ? saleDetail(s.no_pesanan, r) : ''}</div>`; }).join('')}
+      ${sales.map((s, i) => { const o = F.open.has('s:' + s.no_pesanan); return `<div class="lv lv3 ${o ? 'open' : ''}"><div class="tap" data-tog="s:${esc(s.no_pesanan)}"><span class="chev">›</span><span class="mut">${sales.length - i}.</span><span class="nop"><b>${esc(s.no_pesanan)}</b><span class="mut">${tglJam(s.tanggal_waktu)} · <b class="ink">${rp(s.total_harga)}</b>${s.periode ? ` · PT ${s.periode}` : ''}</span></span><span class="sp"></span>${!s.mine ? `<span class="tag kng">di ${esc(namaKios(s.kios_id).split(' (')[0])}</span>` : sum(s.ba) > 0 ? '<span class="tag warn">blm ambil</span>' : ''}${s.mine ? `<button class="btn xs" data-esale="${esc(s.no_pesanan)}" title="Ubah input / rencana / pengambilan">${I.edit}</button><button class="btn xs bad" data-sdel="${esc(s.no_pesanan)}" title="Hapus penjualan">${I.trash}</button>` : ''}<button class="btn xs" data-cetak="${esc(s.no_pesanan)}|input" title="Cetak nota">${I.print}</button><button class="btn xs" data-share="${esc(s.no_pesanan)}" title="Bagikan nota (WhatsApp)">${I.share}</button></div>${o ? saleDetail(s.no_pesanan, r) : ''}</div>`; }).join('')}
       ${biBlock(r)}
-      ${/^RDKK /.test(r.keterangan || '') ? `<div class="ket rdkk-${esc(r.rdkk || '')}"><b>${esc(r.keterangan)}</b></div>` : ''}
-      ${ket || (r.keterangan && !/^RDKK /.test(r.keterangan)) ? `<div class="ket"><b>Keterangan:</b> ${esc(ket || r.keterangan)}</div>` : ''}
+      ${KET_RDKK.test(r.keterangan || '') ? `<div class="ket rdkk-${esc(r.rdkk || '')}"><b>${esc(r.keterangan)}</b></div>` : ''}
+      ${ket || (r.keterangan && !KET_RDKK.test(r.keterangan)) ? `<div class="ket"><b>Keterangan:</b> ${esc(ket || r.keterangan)}</div>` : ''}
       ${r.pindah ? `<div class="nb"><b>Kelompok tani ini sekarang dilayani ${esc(namaKios(r.kiosNow))}.</b> <span class="mut">Di sini hanya untuk melihat riwayat dan melayani titipan yang belum diambil.</span></div>` : `<div class="rl"><button class="btn sm pri" data-jual="${r.id_data}">${I.plus} Jual</button><button class="btn sm" data-bi="${r.id_data}">${I.camera} Ambil sebelum input</button><button class="btn xs" data-edit="${r.id_data}" title="Ubah kuota / luas">${I.edit}</button></div>`}</div>`;
   }
   return `<div class="lv lv2 ${open ? 'open' : ''}"><div class="tap" data-tog="r:${r.id_data}"><span class="chev">›</span><b>${esc(r.komoditas || '-')}</b> <span class="kk">(${sakArr(Object.fromEntries(KODE.map(k => [k, (r.ak[k] || 0) + (r.biAll[k] || 0)])), isTebu(r)).join(',')})</span><span class="mut">${luas(r.luas_lahan)} Ha</span><span class="sp"></span>${RDKK_TAG[r.rdkk] || ''}${bi ? `<span class="tag ${KODE.some(k => k !== 'organik' && r.bi[k] > 0) ? 'bad' : 'kng'}">blm input</span>` : ''}${sum(r.ba) > 0 ? '<span class="tag warn">blm ambil</span>' : ''}</div>${body}</div>`;
@@ -443,20 +459,25 @@ function petani(el) {
   let groups = Object.entries(S.byNik).filter(([k, rs]) => rs.some(p => (!q || (p.nama || '').toLowerCase().includes(q) || (p.nik || '').includes(q)) && (!F.poktan || p.poktan === F.poktan) && (!F.kom || p.komoditas === F.kom)));
   const PK = F.pk === 'urea' ? ['urea'] : F.pk === 'phonska' ? ['phonska'] : ['urea', 'phonska'];   // kriteria hanya urea & phonska
   const ad = o => PK.some(k => o[k] > 0);
-  const stF = { rdkk: p => p.rdkk && p.rdkk !== 'sama' && (!F.rd || p.rdkk === F.rd), ba: p => ad(p.ba), bi: p => ad(p.bi), sisa: p => ad(p.sisa), belum: p => PK.some(k => p.q[k] > 0) && PK.every(k => !(p.in[k] > 0)) }[F.st];
+  // periode tanam: kriteria dihitung dari alokasi & transaksi periode itu
+  const pt = +F.pt || 0;
+  const V = { ba: p => pt ? ptKol(p.baPt, pt) : p.ba, bi: p => p.bi, sisa: p => pt ? (sisaPt(p, pt) || z()) : p.sisa, q: p => pt ? ptKol(p.pt, pt) : p.q, in: p => pt ? ptKol(p.inPt, pt) : p.in };
+  const stF = { rdkk: p => p.rdkk && p.rdkk !== 'sama' && (!F.rd || p.rdkk === F.rd), ba: p => ad(V.ba(p)), bi: p => ad(p.bi), sisa: p => ad(V.sisa(p)), belum: p => PK.some(k => V.q(p)[k] > 0) && PK.every(k => !(V.in(p)[k] > 0)) }[F.st];
+  if (pt) groups = groups.filter(([k, rs]) => rs.some(p => p.pt && KODE.some(k2 => p.pt[k2][pt - 1] > 0 || p.inPt[k2][pt - 1] > 0)));
   if (stF) groups = groups.filter(([k, rs]) => rs.some(stF));
   groups.sort((a, b) => a[1][0].nama.localeCompare(b[1][0].nama));
   // urutan terbanyak (urea/phonska) sesuai kriteria yang dipilih
   const fld = { ba: 'ba', bi: 'bi', sisa: 'sisa', belum: 'q' }[F.st];
-  const nilai = rs => rs.reduce((a, p) => a + PK.reduce((x, k) => x + Math.max(0, p[fld][k] || 0), 0), 0);
+  const nilai = rs => rs.reduce((a, p) => a + PK.reduce((x, k) => x + Math.max(0, V[fld](p)[k] || 0), 0), 0);
   if (fld && F.urut === 'banyak') groups.sort((a, b) => nilai(b[1]) - nilai(a[1]));
   // tampilkan jumlahnya (sak) di baris petani supaya tidak perlu dibuka
-  F._val = fld ? rs => PK.map(k => [k, rs.reduce((a, p) => a + Math.max(0, p[fld][k] || 0), 0)]).filter(([, v]) => v > 0).map(([k, v]) => `<span class="tag c-${k}"><i class="dot"></i>${NAMA[k]} ${n(sak(v, berat(k)))} sak</span>`).join(' ') : null;
+  F._val = fld ? rs => PK.map(k => [k, rs.reduce((a, p) => a + Math.max(0, V[fld](p)[k] || 0), 0)]).filter(([, v]) => v > 0).map(([k, v]) => `<span class="tag c-${k}"><i class="dot"></i>${NAMA[k]} ${n(sak(v, berat(k)))} sak</span>`).join(' ') : null;
   el.innerHTML = `<div class="bar"><h2 style="flex:1">Petani <span class="mut sm">${n(groups.length)} NIK</span></h2>
     <button class="btn sm" id="xImp">${I.upload} Impor</button><button class="btn sm" id="xExp">${I.download} Ekspor</button>${isAdmin() ? `<button class="btn sm pri" id="pAdd">${I.plus} Tambah</button>` : ''}</div>
     <div class="bar"><input class="in sm-in" style="max-width:220px" id="fq" placeholder="Filter nama / NIK" value="${esc(F.q)}">
       <select class="in sm-in" style="width:auto" id="fp"><option value="">Semua poktan</option>${poktans.map(x => `<option ${x === F.poktan ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select class="in sm-in" style="width:auto" id="fk"><option value="">Semua komoditas</option>${koms.map(x => `<option ${x === F.kom ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      <select class="in sm-in" style="width:auto" id="fk"><option value="">Semua komoditas</option>${koms.map(x => `<option ${x === F.kom ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      ${S.petani.some(p => p.pt) ? `<select class="in sm-in" style="width:auto" id="fpt"><option value="">Semua periode</option>${[1, 2, 3].map(x => `<option value="${x}" ${+F.pt === x ? 'selected' : ''}>PT ${x} (${PT_BULAN[x]})${x === ptDari() ? ' · berjalan' : ''}</option>`).join('')}</select>` : ''}</div>
     <div class="bar">${[['', 'Semua'], ['ba', 'Belum ambil'], ['bi', 'Belum input'], ['sisa', 'Masih ada kuota'], ['belum', 'Belum ada input'], ...(S.petani.some(p => p.rdkk && p.rdkk !== 'sama') ? [['rdkk', 'Perubahan RDKK']] : [])].map(([k, l]) => `<span class="chip ${F.st === k ? 'on' : ''}" data-st="${k}">${l}</span>`).join('')}
       ${F.st === 'rdkk' ? `<select class="in sm-in" style="width:auto" id="frd">${[['', 'Semua perubahan'], ['baru', 'Petani baru'], ['berubah', 'Kuota berubah'], ['hapus', 'Tidak di RDKK']].map(([v, l]) => `<option value="${v}" ${(F.rd || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
       ${F.st && F.st !== 'rdkk' ? `<select class="in sm-in" style="width:auto" id="fpk">${[['', 'Urea + Phonska'], ['urea', 'Urea saja'], ['phonska', 'Phonska saja']].map(([v, l]) => `<option value="${v}" ${(F.pk || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -466,6 +487,7 @@ function petani(el) {
   $('#fq').oninput = debounce(e => { F.q = e.target.value; F.lim = 60; petani(el); const i = $('#fq'); i.focus(); i.setSelectionRange(F.q.length, F.q.length); });
   $('#fp').onchange = e => { F.poktan = e.target.value; F.lim = 60; petani(el); }; $('#fk').onchange = e => { F.kom = e.target.value; F.lim = 60; petani(el); };
   $$('[data-st]', el).forEach(c => c.onclick = () => { F.st = c.dataset.st; F.lim = 60; petani(el); });
+  const fpt = $('#fpt'); if (fpt) fpt.onchange = e => { F.pt = e.target.value; F.lim = 60; petani(el); };
   const frd = $('#frd'); if (frd) frd.onchange = e => { F.rd = e.target.value; F.lim = 60; petani(el); };
   const fpk = $('#fpk'); if (fpk) fpk.onchange = e => { F.pk = e.target.value; F.lim = 60; petani(el); };
   const fu = $('#furut'); if (fu) fu.onchange = e => { F.urut = e.target.value; F.lim = 60; petani(el); };
@@ -489,6 +511,7 @@ function wireGroups(el) {
     if ((b = B('[data-sdel]'))) return hapusSale(b.dataset.sdel);
     if ((b = B('[data-esale]'))) { const sl = S.sale[b.dataset.esale]; return sl && openJual(S.pid[sl.id_data], sl); }
     if ((b = B('[data-nota]'))) return cetakNota(b.dataset.nota);
+    if ((b = B('[data-share]'))) return bagikanNota(b.dataset.share);
     if ((b = B('[data-cetak]'))) { const [no, md, pid] = b.dataset.cetak.split('|'); return cetakNota(no, md, pid || null); }
     if ((b = B('button[data-no]'))) return openSale(b.dataset.no);
     if ((b = B('[data-tog]'))) {
