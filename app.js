@@ -21,7 +21,7 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 let logoN = 0;   // id gradien dibuat unik per logo, supaya tetap tampil walau logo lain tersembunyi
 const logo = () => { const u = 'L' + (++logoN); return LOGO_SVG.replace(/id="(z\w+)"/g, `id="$1${u}"`).replace(/url\(#(z\w+)\)/g, `url(#$1${u})`); };
 // nomor versi: dinaikkan setiap ada perubahan yang diunggah
-const VERSI = '2.5.3', VERSI_TGL = '21 Des 2026';
+const VERSI = '2.5.4', VERSI_TGL = '21 Des 2026';
 
 const MENU = [
   ['beranda', 'Beranda', I.home], ['petani', 'Petani', I.users], ['penjualan', 'Penjualan', I.cart], ['belum', 'Belum ambil / input', I.alert],
@@ -1193,7 +1193,9 @@ function kelolaPoktanKios() {
 // ===== tahun baru / tahun sebelumnya =====
 function openTahunBaru() {
   if (!isAdmin()) return toast('Hanya admin');
-  const dari = Math.max(...S.tahunList), ke = dari + 1, kn = namaKios(S.kios);
+  // tiap kios ditutup sendiri: bila tahun terakhir sudah dibuka kios lain tetapi kios ini belum menutup tahun sebelumnya, tutup tahun sebelumnya
+  const mx = Math.max(...S.tahunList), blmTutup = S.tahunList.includes(mx - 1) && !S.set['tutup_tahun_' + (mx - 1)];
+  const dari = blmTutup && (S.tahun === mx - 1 || !S.petani.length) ? mx - 1 : mx, ke = dari + 1, kn = namaKios(S.kios);
   openDrawer(`<p>Tutup tahun <b>${dari}</b> dan buka tahun <b>${ke}</b> untuk <b>${esc(kn)}</b>.</p>
     <ul class="sm" style="padding-left:18px;margin:6px 0 10px">
       <li>Petani & kuota disalin ke ${ke} (kuota sama, bisa diubah). DPT dikosongkan.</li>
