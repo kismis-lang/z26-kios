@@ -109,14 +109,14 @@ export function compute() {
   for (const r of S.petaniRaw) {
     if (S.pkAll && S.pkAll.length && r.poktan && !PK.has(r.poktan)) continue;
     const kn = kiosPoktan(r.poktan, acuan);
-    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), bb: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null };
+    P[r.id_data] = { ...r, kiosNow: kn, pindah: !!(kn && kn !== S.kios), q: { urea: +r.kuota_urea, phonska: +r.kuota_phonska, organik: +r.kuota_organik, za: +r.kuota_za }, in: z(), rc: z(), ak: z(), bi: z(), biAll: z(), ba: z(), bb: z(), sisa: z(), kios: z(), total: 0, n: 0, last: null, pt: r.kuota_pt ? Object.fromEntries(KODE.map(k => [k, (r.kuota_pt[k] || [0, 0, 0]).map(Number)])) : null, inPt: Object.fromEntries(KODE.map(k => [k, [0, 0, 0]])) };
   }
   for (const r of S.penRaw) SL[r.no_pesanan] = { ...r, mine: mine(r), in: z(), rc: z(), ak: z(), ba: z(), bb: z(), picks: [] };
   const kd = id => S.byId[id]?.kode;
   for (const r of S.det) {
     const k = kd(r.id_produk); if (!k) continue; const v = +r.jumlah;
     const s = SL[r.no_pesanan]; if (s) s.in[k] += v;
-    const p = P[r.id_data]; if (p) { p.in[k] += v; p.total += +r.subtotal; }
+    const p = P[r.id_data]; if (p) { p.in[k] += v; p.total += +r.subtotal; const pe = +s?.periode; if (pe >= 1 && pe <= 3) p.inPt[k][pe - 1] += v; }
   }
   for (const r of S.amb) {
     const k = kd(r.id_produk); if (!k) continue; const v = +r.jumlah;
@@ -145,6 +145,24 @@ export function compute() {
   S.kgK = S.kg.filter(mine); S.bfK = S.bf.filter(mine); S.detK = S.det.filter(r => SL[r.no_pesanan]?.mine); S.ambK = S.amb.filter(r => SL[r.no_pesanan]?.mine);
   S.byNik = {};
   for (const p of S.petani) (S.byNik[p.nik || 'id' + p.id_data] ||= []).push(p);
+}
+
+// ===== periode tanam (juknis i-Pubers 2027) =====
+// PT I Jan–Apr, PT II Mei–Agu, PT III Sep–Des (sesuai kesepakatan kios)
+export const ptDari = (t = new Date()) => { const d = new Date(t); const m = isNaN(d) ? new Date().getMonth() : d.getMonth(); return m < 4 ? 1 : m < 8 ? 2 : 3; };
+export const PT_BULAN = { 1: 'Jan–Apr', 2: 'Mei–Agu', 3: 'Sep–Des' };
+// sisa alokasi petani per periode; `kecuali` = nota yang sedang diubah (jumlahnya dikembalikan)
+export function sisaPt(p, pt, kecuali) {
+  const o = z(); if (!p?.pt) return null;
+  for (const k of KODE) o[k] = (p.pt[k]?.[pt - 1] || 0) - (p.inPt[k]?.[pt - 1] || 0) + (kecuali && +kecuali.periode === pt ? kecuali.in[k] || 0 : 0);
+  return o;
+}
+// periode bawaan: periode berjalan bila masih ada alokasinya, kalau tidak periode pertama yang masih ada sisa
+export function ptBawaan(p, tgl, kecuali) {
+  const now = ptDari(tgl); if (!p?.pt) return now;
+  const ada = pt => KODE.some(k => (sisaPt(p, pt, kecuali)[k] || 0) > 0);
+  if (ada(now)) return now;
+  return [1, 2, 3].find(ada) || now;
 }
 
 // ===== ringkasan =====

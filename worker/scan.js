@@ -7,18 +7,19 @@ const MODEL = ['@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/qwen/qwen3.8
 
 const PERINTAH = `Ini screenshot "Detail Transaksi" dari aplikasi penyaluran pupuk bersubsidi Indonesia (i-Pubers).
 Baca dengan teliti dan jawab HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown) berbentuk:
-{"no_pesanan":"","tanggal":"YYYY-MM-DD","jam":"HH:MM","jenis":"","metode":"","nama":"","nik":"","poktan":"","komoditas":"","kecamatan":"","produk":[{"nama":"","kg":0,"harga":0,"subtotal":0}],"total":0}
+{"no_pesanan":"","tanggal":"YYYY-MM-DD","jam":"HH:MM","jenis":"","metode":"","nama":"","nik":"","poktan":"","komoditas":"","periode":0,"kecamatan":"","produk":[{"nama":"","kg":0,"harga":0,"subtotal":0}],"total":0}
 Aturan:
 - no_pesanan: teks setelah tanda "#" di bawah "Transaksi Berhasil", salin persis termasuk garis miring terbalik "\\" (contoh S0CFJ1\\E004KS). Huruf O dan angka 0 dibedakan dari konteks: 6 karakter pertama biasanya kode kios.
 - tanggal & jam dari "Tanggal Nota" (contoh "18.54 • 23 Desember 2026" -> tanggal "2026-12-23", jam "18:54").
 - nik tepat 16 digit tanpa spasi.
+- periode: angka periode/musim tanam (1, 2 atau 3) bila tertulis di dekat komoditas (mis. "Padi · MT 2", "Periode tanam 2"); 0 bila tidak ada.
 - produk: setiap baris produk dengan beratnya dalam kg (angka saja, tanpa titik ribuan), harga = HET per kg, subtotal dalam rupiah (angka saja).
 - total dalam rupiah (angka saja). Kosongkan ("" atau 0) bila tidak terlihat. Jangan menebak.`;
 
 const PERINTAH_REKAP = `Ini screenshot daftar "Rekap Penyaluran - Rincian Penyaluran" dari aplikasi pupuk bersubsidi Indonesia (i-Pubers). Setiap kartu berisi: NIK (16 digit), nama petani, jam & tanggal (contoh "16.51 • 24 Des 2026"), daftar pupuk (contoh "NPKP 90 KG, ORGR 12 KG, UN46 75 KG"), no. pesanan (contoh S0CFJ1\\H004LC) dan nama kelompok tani.
 Baca SEMUA kartu yang terlihat dari atas ke bawah. Jawab HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
-{"transaksi":[{"nik":"","nama":"","tanggal":"YYYY-MM-DD","jam":"HH:MM","no_pesanan":"","poktan":"","pupuk":[{"kode":"","kg":0}]}]}
-Aturan: salin no_pesanan persis termasuk garis miring terbalik "\\" (huruf O dan angka 0 dibedakan: 6 karakter pertama kode kios, mis. S0CFJ1). kode pupuk salin apa adanya (NPKP, ORGR, UN46, ZA, dll), kg angka saja. Lewati kartu yang terpotong sehingga no_pesanan atau NIK tidak terbaca lengkap. Jangan menebak.`;
+{"transaksi":[{"nik":"","nama":"","tanggal":"YYYY-MM-DD","jam":"HH:MM","no_pesanan":"","poktan":"","komoditas":"","periode":0,"pupuk":[{"kode":"","kg":0}]}]}
+Aturan: salin no_pesanan persis termasuk garis miring terbalik "\\" (huruf O dan angka 0 dibedakan: 6 karakter pertama kode kios, mis. S0CFJ1). kode pupuk salin apa adanya (NPKP, ORGR, UN46, ZA, dll), kg angka saja. komoditas & periode (1/2/3, dari tulisan "MT 1"/"PT 2"/"Periode tanam 3") isi bila tertulis di kartu, bila tidak kosongkan / 0. Lewati kartu yang terpotong sehingga no_pesanan atau NIK tidak terbaca lengkap. Jangan menebak.`;
 
 const cors = o => ({ 'Access-Control-Allow-Origin': ASAL.includes(o) ? o : ASAL[0], 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin' });
 const json = (o, data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...cors(o) } });

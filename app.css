@@ -580,3 +580,10 @@ table.bt tr.click{cursor:pointer}table.bt tr.click:active{background:var(--a-sof
 .kas-rr{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:2px 0}
 .kas-rr.tot{border-top:1px dashed rgba(127,127,127,.4);margin-top:4px;padding-top:5px;font-weight:600}
 .kas-koli{margin-top:8px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(127,127,127,.35)}
+
+/* v2.6 periode tanam */
+.ptr{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--mut,#888);margin-top:2px}
+.ptr .now{color:inherit;font-weight:700;color:var(--ink,#fff)}
+.ptr .bad{color:var(--bad)}
+.pt-c{cursor:pointer}.pt-c small{opacity:.7;margin-left:3px}
+.ket.rdkk-baru{color:var(--ok)}.ket.rdkk-berubah{color:var(--warn,#e0a030)}.ket.rdkk-hapus{color:var(--bad)}
