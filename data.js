@@ -153,10 +153,33 @@ export function compute() {
 export const ptDari = (t = new Date()) => { const d = new Date(t); const m = isNaN(d) ? new Date().getMonth() : d.getMonth(); return m < 4 ? 1 : m < 8 ? 2 : 3; };
 export const PT_BULAN = { 1: 'Jan–Apr', 2: 'Mei–Agu', 3: 'Sep–Des' };
 // sisa alokasi petani per periode; `kecuali` = nota yang sedang diubah (jumlahnya dikembalikan)
+// Kelebihan tebus di satu periode mengurangi alokasi periode sesudahnya (PT1 → PT2 → PT3).
+export const SAK_KG = k => Number(S.byKode?.[k]?.berat_sak) || (k === 'organik' ? 40 : 50);
+function sisaPtSemua(p, k, kecuali) {
+  const rem = [0, 1, 2].map(i => p.pt[k]?.[i] || 0);
+  for (let i = 0; i < 3; i++) {
+    let u = (p.inPt[k]?.[i] || 0) - (kecuali && +kecuali.periode === i + 1 ? kecuali.in[k] || 0 : 0);
+    const t = Math.min(Math.max(u, 0), Math.max(rem[i], 0)); rem[i] -= t; u -= t;
+    for (let j = i + 1; j < 3 && u > 0; j++) { const s = Math.min(u, Math.max(rem[j], 0)); rem[j] -= s; u -= s; }
+    rem[i] -= Math.max(u, 0);
+  }
+  return rem;
+}
 export function sisaPt(p, pt, kecuali) {
   const o = z(); if (!p?.pt) return null;
-  for (const k of KODE) o[k] = (p.pt[k]?.[pt - 1] || 0) - (p.inPt[k]?.[pt - 1] || 0) + (kecuali && +kecuali.periode === pt ? kecuali.in[k] || 0 : 0);
+  for (const k of KODE) o[k] = sisaPtSemua(p, k, kecuali)[pt - 1];
   return o;
+}
+// Batas tebus di periode `pt` tanpa surat pernyataan (juknis): bila alokasi periode itu kurang dari 1 sak
+// (50 kg urea/phonska/ZA, 40 kg organik), boleh menambah dari periode berikutnya sampai pas 1 sak.
+export function batasPt(p, pt, k, kecuali) {
+  if (!p?.pt) return Infinity;
+  const rem = sisaPtSemua(p, k, kecuali), al = p.pt[k]?.[pt - 1] || 0, sak = SAK_KG(k);
+  const sisaIni = Math.max(rem[pt - 1], 0);
+  if (al >= sak) return sisaIni;
+  const used = (p.inPt[k]?.[pt - 1] || 0) - (kecuali && +kecuali.periode === pt ? kecuali.in[k] || 0 : 0);
+  const nanti = rem.slice(pt).reduce((a, v) => a + Math.max(v, 0), 0);
+  return Math.max(0, Math.min(sak - used, sisaIni + nanti));
 }
 // periode bawaan: periode berjalan bila masih ada alokasinya, kalau tidak periode pertama yang masih ada sisa
 export function ptBawaan(p, tgl, kecuali) {
