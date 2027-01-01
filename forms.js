@@ -1,5 +1,5 @@
 import { $, $$, esc, n, rp, KODE, NAMA, tglJam, jam, ini, uid, toast, I, sak, kgsak, dtLocal, fromLocal, lsGet, lsSet, LOGO_MONO } from './util.js';
-import { sb, S, reloadTx, isMgr, isAdmin, sum, z, isKoperasi, uangNota, ptDari, PT_BULAN, sisaPt, ptBawaan, batasPt } from './data.js';
+import { sb, S, reloadTx, isMgr, isAdmin, sum, z, isKoperasi, uangNota, ptDari, PT_BULAN, sisaPt, ptBawaan, batasPt, rincianBatasPt } from './data.js';
 // metode penyaluran sesuai pilihan di i-Pubers
 export const METODE = ['Langsung', 'Diwakilkan keluarga', 'Diwakilkan petani penggarap', 'Petani meninggal (ahli waris)'];
 export const metodeDari = t => /keluarga/i.test(t) ? METODE[1] : /penggarap|kuasa/i.test(t) ? METODE[2] : /waris|meninggal/i.test(t) ? METODE[3] : /langsung/i.test(t) ? METODE[0] : null;
@@ -188,10 +188,14 @@ export function openJual(rec, edit) {
       const ptB = $('#jPtS', d); if (ptB) {
         const pt = ptPilih(d), sp = sisaPt(cur, pt, sale), now = ptDari(fromLocal($('#jTg', d).value)), warn = [];
         $$('.pt-c', d).forEach(c => c.classList.toggle('on', $('input', c).checked));
-        ptB.innerHTML = 'Sisa alokasi PT ' + pt + ': ' + (prods().map(p => `<span class="c-${p.kode}"><i class="dot"></i>${NAMA[p.kode]} <b>${n(sp[p.kode])}</b></span>`).join(' &nbsp; ') || '-');
+        ptB.innerHTML = 'Sisa alokasi PT ' + pt + ': ' + (prods().map(p => { const bt = batasPt(cur, pt, p.kode, sale); return `<span class="c-${p.kode}"><i class="dot"></i>${NAMA[p.kode]} <b>${n(Math.max(sp[p.kode], 0))}</b>${bt > Math.max(sp[p.kode], 0) + 1e-9 ? ` <span class="ok">(bisa ${n(bt)})</span>` : ''}</span>`; }).join(' &nbsp; ') || '-');
         if (pt !== now) warn.push(`Bukan periode berjalan (sekarang PT ${now}).`);
         const info = [];
-        for (const p of prods()) { const k = p.kode, inp = val(d, k, 'inp'), bt = batasPt(cur, pt, k, sale); if (inp > sp[k] + 1e-9 && inp <= bt + 1e-9) info.push(`${NAMA[k]} +${n(inp - Math.max(sp[k], 0))} kg diambil dari PT berikutnya (alokasi PT ${pt} kurang dari 1 sak, tanpa surat pernyataan).`); }
+        for (const p of prods()) {
+          const k = p.kode, inp = val(d, k, 'inp'), r = rincianBatasPt(cur, pt, k, sale); if (!(inp > r.sisaIni + 1e-9) || inp > r.batas + 1e-9) continue;
+          const lebih = inp - r.sisaIni, dariDulu = Math.min(lebih, r.dulu), dariNanti = lebih - dariDulu;
+          info.push(`${NAMA[k]} +${n(lebih)} kg: ${[dariDulu ? `${n(dariDulu)} dari sisa PT sebelumnya` : '', dariNanti ? `${n(dariNanti)} dari PT berikutnya (alokasi PT ${pt} kurang dari 1 sak)` : ''].filter(Boolean).join(', ')}, tanpa surat pernyataan.`);
+        }
         for (const p of prods()) { const k = p.kode, inp = val(d, k, 'inp'); if (inp > batasPt(cur, pt, k, sale) + 1e-9) warn.push(`${NAMA[k]} ${n(inp)} kg melebihi alokasi PT ${pt} (sisa ${n(sp[k])}).`); }
         $('#jPtW', d).innerHTML = (info.length ? `<div class="nb ok" style="margin-top:6px">${info.join(' ')}</div>` : '') + (warn.length ? `<div class="nb warn" style="margin-top:6px"><b>Perlu dokumen pendukung</b> (surat pernyataan petani bermeterai, unggah di i-Pubers): ${warn.join(' ')}</div>` : '');
       }

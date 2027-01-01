@@ -160,6 +160,7 @@ function sisaPtSemua(p, k, kecuali) {
   for (let i = 0; i < 3; i++) {
     let u = (p.inPt[k]?.[i] || 0) - (kecuali && +kecuali.periode === i + 1 ? kecuali.in[k] || 0 : 0);
     const t = Math.min(Math.max(u, 0), Math.max(rem[i], 0)); rem[i] -= t; u -= t;
+    for (let j = i - 1; j >= 0 && u > 0; j--) { const s = Math.min(u, Math.max(rem[j], 0)); rem[j] -= s; u -= s; }   // sisa PT sebelumnya dulu
     for (let j = i + 1; j < 3 && u > 0; j++) { const s = Math.min(u, Math.max(rem[j], 0)); rem[j] -= s; u -= s; }
     rem[i] -= Math.max(u, 0);
   }
@@ -170,21 +171,21 @@ export function sisaPt(p, pt, kecuali) {
   for (const k of KODE) o[k] = sisaPtSemua(p, k, kecuali)[pt - 1];
   return o;
 }
-// Batas tebus di periode `pt` tanpa surat pernyataan (juknis): bila alokasi periode itu kurang dari 1 sak
-// (50 kg urea/phonska/ZA, 40 kg organik), boleh menambah dari periode berikutnya sampai pas 1 sak.
-export function batasPt(p, pt, k, kecuali) {
-  if (!p?.pt) return Infinity;
+// Batas tebus di periode `pt` tanpa surat pernyataan:
+// - sisa periode itu + sisa periode sebelumnya yang belum ditebus (boleh diambil di periode sesudahnya);
+// - bila alokasi periode itu kurang dari 1 sak (50 kg urea/phonska/ZA, 40 kg organik), boleh menambah dari periode berikutnya sampai pas 1 sak.
+export function rincianBatasPt(p, pt, k, kecuali) {
   const rem = sisaPtSemua(p, k, kecuali), al = p.pt[k]?.[pt - 1] || 0, sak = SAK_KG(k);
-  const sisaIni = Math.max(rem[pt - 1], 0);
-  if (al >= sak) return sisaIni;
+  const sisaIni = Math.max(rem[pt - 1], 0), dulu = rem.slice(0, pt - 1).reduce((a, v) => a + Math.max(v, 0), 0), nanti = rem.slice(pt).reduce((a, v) => a + Math.max(v, 0), 0);
   const used = (p.inPt[k]?.[pt - 1] || 0) - (kecuali && +kecuali.periode === pt ? kecuali.in[k] || 0 : 0);
-  const nanti = rem.slice(pt).reduce((a, v) => a + Math.max(v, 0), 0);
-  return Math.max(0, Math.min(sak - used, sisaIni + nanti));
+  const pinjam = al < sak ? Math.max(0, Math.min(nanti, sak - used - sisaIni - dulu)) : 0;
+  return { sisaIni, dulu, pinjam, batas: sisaIni + dulu + pinjam };
 }
+export function batasPt(p, pt, k, kecuali) { return p?.pt ? rincianBatasPt(p, pt, k, kecuali).batas : Infinity; }
 // periode bawaan: periode berjalan bila masih ada alokasinya, kalau tidak periode pertama yang masih ada sisa
 export function ptBawaan(p, tgl, kecuali) {
   const now = ptDari(tgl); if (!p?.pt) return now;
-  const ada = pt => KODE.some(k => (sisaPt(p, pt, kecuali)[k] || 0) > 0);
+  const ada = pt => KODE.some(k => batasPt(p, pt, k, kecuali) > 0);
   if (ada(now)) return now;
   return [1, 2, 3].find(ada) || now;
 }
