@@ -188,7 +188,7 @@ export function openJual(rec, edit) {
       const ptB = $('#jPtS', d); if (ptB) {
         const pt = ptPilih(d), sp = sisaPt(cur, pt, sale), now = ptDari(fromLocal($('#jTg', d).value)), warn = [];
         $$('.pt-c', d).forEach(c => c.classList.toggle('on', $('input', c).checked));
-        ptB.innerHTML = 'Sisa alokasi PT ' + pt + ': ' + (prods().map(p => { const r = rincianBatasPt(cur, pt, p.kode, sale, now); return `<span class="c-${p.kode}"><i class="dot"></i>${NAMA[p.kode]} <b>${n(Math.max(sp[p.kode], 0))}</b>${r.pool ? ` <span class="ok">+${n(r.pool)} genap 1 sak</span>` : ''}${r.dulu ? ` <span class="mut">(sisa PT lalu ${n(r.dulu)}, perlu surat)</span>` : ''}</span>`; }).join(' &nbsp; ') || '-');
+        ptB.innerHTML = 'Sisa alokasi PT ' + pt + ': ' + (prods().map(p => { const r = rincianBatasPt(cur, pt, p.kode, sale, now); return `<span class="c-${p.kode}"><i class="dot"></i>${NAMA[p.kode]} <b>${n(Math.max(sp[p.kode], 0))}</b>${r.pool ? ` <span class="ok">+${n(r.pool)} genap 1 sak</span>` : ''}${r.dulu && pt <= now ? ` <span class="mut">(sisa PT lalu ${n(r.dulu)}, perlu surat)</span>` : ''}</span>`; }).join(' &nbsp; ') || '-');
         if (pt < now) warn.push(`PT ${pt} sudah lewat (sekarang PT ${now}): menebus sisa PT ${pt} perlu surat pernyataan.`);
         const info = [];
         for (const p of prods()) {
