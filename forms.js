@@ -1,5 +1,5 @@
 import { $, $$, esc, n, rp, KODE, NAMA, tglJam, jam, ini, uid, toast, I, sak, kgsak, dtLocal, fromLocal, lsGet, lsSet, LOGO_MONO } from './util.js';
-import { sb, S, reloadTx, isMgr, isAdmin, sum, z, isKoperasi, uangNota, ptDari, PT_BULAN, sisaPt, ptBawaan, batasPt, rincianBatasPt } from './data.js';
+import { sb, S, reloadTx, isMgr, isAdmin, sum, z, isKoperasi, uangNota, ptDari, PT_BULAN, sisaPt, ptBawaan, batasPt, rincianBatasPt, tambahSak } from './data.js';
 // metode penyaluran sesuai pilihan di i-Pubers
 export const METODE = ['Langsung', 'Diwakilkan keluarga', 'Diwakilkan petani penggarap', 'Petani meninggal (ahli waris)'];
 export const metodeDari = t => /keluarga/i.test(t) ? METODE[1] : /penggarap|kuasa/i.test(t) ? METODE[2] : /waris|meninggal/i.test(t) ? METODE[3] : /langsung/i.test(t) ? METODE[0] : null;
@@ -113,7 +113,7 @@ export function openJual(rec, edit) {
   const sale = edit || null;
   const prods = () => KODE.map(k => S.byKode[k]).filter(k => k && cur && (cur.q[k.kode] > 0 || cur.in[k.kode] > 0 || (sale && (sale.in[k.kode] || sale.rc[k.kode]))));
   const scanBar = `<div class="bar"><label class="btn sm" style="cursor:pointer">${I.camera} Scan screenshot transaksi<input type="file" accept="image/*" id="jScan" hidden></label><span class="sm mut" id="jScanSt"></span></div>`;
-  const sisaK = k => cur.q[k] - cur.in[k] + (sale ? sale.in[k] : 0);
+  const sisaK = k => cur.q[k] + (cur.pt ? tambahSak(cur, k).reduce((a, v) => a + v, 0) : 0) - cur.in[k] + (sale ? sale.in[k] : 0);   // termasuk tambahan genap 1 sak
   const bfPicks = () => S.bfK.filter(x => x.id_data === cur.id_data).map(x => ({ tgl: dtLocal(x.tanggal_waktu), bf: true, am: Object.fromEntries(KODE.map(k => [k, +x[k] || 0])) }));
   const initPicks = () => {
     if (picks) return;
@@ -194,7 +194,7 @@ export function openJual(rec, edit) {
         for (const p of prods()) {
           const k = p.kode, inp = val(d, k, 'inp'), r = rincianBatasPt(cur, pt, k, sale); if (!(inp > r.sisaIni + 1e-9) || inp > r.batas + 1e-9) continue;
           const lebih = inp - r.sisaIni, dariDulu = Math.min(lebih, r.dulu), dariNanti = lebih - dariDulu;
-          info.push(`${NAMA[k]} +${n(lebih)} kg: ${[dariDulu ? `${n(dariDulu)} dari sisa PT sebelumnya` : '', dariNanti ? `${n(dariNanti)} dari PT berikutnya (alokasi PT ${pt} kurang dari 1 sak)` : ''].filter(Boolean).join(', ')}, tanpa surat pernyataan.`);
+          info.push(`${NAMA[k]} +${n(lebih)} kg: ${[dariDulu ? `${n(dariDulu)} dari sisa PT sebelumnya` : '', dariNanti ? `${n(dariNanti)} tambahan genap 1 sak (alokasi PT sebelumnya kurang dari 1 sak)` : ''].filter(Boolean).join(', ')}, tanpa surat pernyataan.`);
         }
         for (const p of prods()) { const k = p.kode, inp = val(d, k, 'inp'); if (inp > batasPt(cur, pt, k, sale) + 1e-9) warn.push(`${NAMA[k]} ${n(inp)} kg melebihi alokasi PT ${pt} (sisa ${n(sp[k])}).`); }
         $('#jPtW', d).innerHTML = (info.length ? `<div class="nb ok" style="margin-top:6px">${info.join(' ')}</div>` : '') + (warn.length ? `<div class="nb warn" style="margin-top:6px"><b>Perlu dokumen pendukung</b> (surat pernyataan petani bermeterai, unggah di i-Pubers): ${warn.join(' ')}</div>` : '');

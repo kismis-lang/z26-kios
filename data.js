@@ -155,30 +155,33 @@ export const PT_BULAN = { 1: 'Jan–Apr', 2: 'Mei–Agu', 3: 'Sep–Des' };
 // sisa alokasi petani per periode; `kecuali` = nota yang sedang diubah (jumlahnya dikembalikan)
 // Kelebihan tebus di satu periode mengurangi alokasi periode sesudahnya (PT1 → PT2 → PT3).
 export const SAK_KG = k => Number(S.byKode?.[k]?.berat_sak) || (k === 'organik' ? 40 : 50);
-function sisaPtSemua(p, k, kecuali) {
-  const rem = [0, 1, 2].map(i => p.pt[k]?.[i] || 0);
+// Alokasi per periode. Aturan kios (juknis): bila alokasi suatu PT kurang dari 1 sak (50 kg urea/phonska/ZA, 40 kg organik),
+// kekurangannya sampai genap 1 sak boleh ditebus sebagai transaksi PT berikutnya (meski belum waktunya) tanpa surat pernyataan.
+// Sisa PT sebelumnya yang belum ditebus juga boleh ditebus di PT sesudahnya.
+export const tambahSak = (p, k) => [0, 1, 2].map(i => { const a = p?.pt?.[k]?.[i] || 0; return a > 0 && a < SAK_KG(k) ? SAK_KG(k) - a : 0; });
+function hitungPt(p, k, kecuali) {
+  const rem = [0, 1, 2].map(i => p.pt[k]?.[i] || 0), tb = tambahSak(p, k);
   for (let i = 0; i < 3; i++) {
     let u = (p.inPt[k]?.[i] || 0) - (kecuali && +kecuali.periode === i + 1 ? kecuali.in[k] || 0 : 0);
-    const t = Math.min(Math.max(u, 0), Math.max(rem[i], 0)); rem[i] -= t; u -= t;
-    for (let j = i - 1; j >= 0 && u > 0; j--) { const s = Math.min(u, Math.max(rem[j], 0)); rem[j] -= s; u -= s; }   // sisa PT sebelumnya dulu
-    for (let j = i + 1; j < 3 && u > 0; j++) { const s = Math.min(u, Math.max(rem[j], 0)); rem[j] -= s; u -= s; }
+    const ambil = (arr, j) => { const s = Math.min(u, Math.max(arr[j], 0)); arr[j] -= s; u -= s; };
+    for (let j = i - 1; j >= 0 && u > 0; j--) ambil(tb, j);    // tambahan genap 1 sak dari PT sebelumnya (dipakai dulu)
+    if (u > 0) ambil(rem, i);
+    for (let j = i - 1; j >= 0 && u > 0; j--) ambil(rem, j);   // sisa PT sebelumnya
+    for (let j = i + 1; j < 3 && u > 0; j++) ambil(rem, j);    // selebihnya mengurangi PT berikutnya
     rem[i] -= Math.max(u, 0);
   }
-  return rem;
+  return { rem, tb };
 }
+function sisaPtSemua(p, k, kecuali) { return hitungPt(p, k, kecuali).rem; }
 export function sisaPt(p, pt, kecuali) {
   const o = z(); if (!p?.pt) return null;
   for (const k of KODE) o[k] = sisaPtSemua(p, k, kecuali)[pt - 1];
   return o;
 }
-// Batas tebus di periode `pt` tanpa surat pernyataan:
-// - sisa periode itu + sisa periode sebelumnya yang belum ditebus (boleh diambil di periode sesudahnya);
-// - bila alokasi periode itu kurang dari 1 sak (50 kg urea/phonska/ZA, 40 kg organik), boleh menambah dari periode berikutnya sampai pas 1 sak.
+// batas tebus di periode `pt` tanpa surat pernyataan = sisa PT itu + sisa PT sebelumnya + tambahan genap 1 sak dari PT sebelumnya
 export function rincianBatasPt(p, pt, k, kecuali) {
-  const rem = sisaPtSemua(p, k, kecuali), al = p.pt[k]?.[pt - 1] || 0, sak = SAK_KG(k);
-  const sisaIni = Math.max(rem[pt - 1], 0), dulu = rem.slice(0, pt - 1).reduce((a, v) => a + Math.max(v, 0), 0), nanti = rem.slice(pt).reduce((a, v) => a + Math.max(v, 0), 0);
-  const used = (p.inPt[k]?.[pt - 1] || 0) - (kecuali && +kecuali.periode === pt ? kecuali.in[k] || 0 : 0);
-  const pinjam = al < sak ? Math.max(0, Math.min(nanti, sak - used - sisaIni - dulu)) : 0;
+  const { rem, tb } = hitungPt(p, k, kecuali), sebelum = a => a.slice(0, pt - 1).reduce((x, v) => x + Math.max(v, 0), 0);
+  const sisaIni = Math.max(rem[pt - 1], 0), dulu = sebelum(rem), pinjam = sebelum(tb);
   return { sisaIni, dulu, pinjam, batas: sisaIni + dulu + pinjam };
 }
 export function batasPt(p, pt, k, kecuali) { return p?.pt ? rincianBatasPt(p, pt, k, kecuali).batas : Infinity; }
