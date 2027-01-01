@@ -178,19 +178,25 @@ export function sisaPt(p, pt, kecuali) {
   for (const k of KODE) o[k] = sisaPtSemua(p, k, kecuali)[pt - 1];
   return o;
 }
-// batas tebus di periode `pt` tanpa surat pernyataan = sisa PT itu + sisa PT sebelumnya + tambahan genap 1 sak dari PT sebelumnya
-export function rincianBatasPt(p, pt, k, kecuali) {
+// Rincian tebus di periode `pt` (now = periode berjalan menurut tanggal transaksi):
+// - maks  : semua yang masih bisa ditebus (sisa PT itu + sisa PT sebelumnya + tambahan genap 1 sak dari PT sebelumnya);
+// - bebas : yang boleh TANPA surat pernyataan = sisa PT berjalan + tambahan genap 1 sak dari PT tepat sebelumnya.
+//   Menebus PT yang sudah lewat, atau alokasi PT yang belum waktunya, tetap bisa tetapi wajib surat pernyataan.
+export function rincianBatasPt(p, pt, k, kecuali, now = ptDari()) {
   const { rem, tb } = hitungPt(p, k, kecuali), sebelum = a => a.slice(0, pt - 1).reduce((x, v) => x + Math.max(v, 0), 0);
-  const sisaIni = Math.max(rem[pt - 1], 0), dulu = sebelum(rem), pinjam = sebelum(tb);
-  return { sisaIni, dulu, pinjam, batas: sisaIni + dulu + pinjam };
+  const sisaIni = Math.max(rem[pt - 1], 0), dulu = sebelum(rem), pinjam = sebelum(tb), pool = pt >= 2 ? Math.max(tb[pt - 2], 0) : 0;
+  const bebas = pt < now ? 0 : (pt === now ? sisaIni : 0) + pool;
+  return { sisaIni, dulu, pinjam, pool, bebas, maks: sisaIni + dulu + pinjam, batas: sisaIni + dulu + pinjam };
 }
-export function batasPt(p, pt, k, kecuali) { return p?.pt ? rincianBatasPt(p, pt, k, kecuali).batas : Infinity; }
+export function batasPt(p, pt, k, kecuali) { return p?.pt ? rincianBatasPt(p, pt, k, kecuali).maks : Infinity; }
+export function bebasPt(p, pt, k, kecuali, now) { return p?.pt ? rincianBatasPt(p, pt, k, kecuali, now).bebas : Infinity; }
 // periode bawaan: periode berjalan bila masih ada alokasinya, kalau tidak periode pertama yang masih ada sisa
 export function ptBawaan(p, tgl, kecuali) {
   const now = ptDari(tgl); if (!p?.pt) return now;
-  const ada = pt => KODE.some(k => batasPt(p, pt, k, kecuali) > 0);
-  if (ada(now)) return now;
-  return [1, 2, 3].find(ada) || now;
+  const bebas = pt => KODE.some(k => rincianBatasPt(p, pt, k, kecuali, now).bebas > 0), ada = pt => KODE.some(k => batasPt(p, pt, k, kecuali) > 0);
+  if (bebas(now)) return now;
+  const nx = [now + 1, now + 2].filter(x => x <= 3).find(bebas); if (nx) return nx;
+  return ada(now) ? now : ([1, 2, 3].find(ada) || now);
 }
 
 // ===== ringkasan =====

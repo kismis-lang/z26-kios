@@ -188,15 +188,18 @@ export function openJual(rec, edit) {
       const ptB = $('#jPtS', d); if (ptB) {
         const pt = ptPilih(d), sp = sisaPt(cur, pt, sale), now = ptDari(fromLocal($('#jTg', d).value)), warn = [];
         $$('.pt-c', d).forEach(c => c.classList.toggle('on', $('input', c).checked));
-        ptB.innerHTML = 'Sisa alokasi PT ' + pt + ': ' + (prods().map(p => { const bt = batasPt(cur, pt, p.kode, sale); return `<span class="c-${p.kode}"><i class="dot"></i>${NAMA[p.kode]} <b>${n(Math.max(sp[p.kode], 0))}</b>${bt > Math.max(sp[p.kode], 0) + 1e-9 ? ` <span class="ok">(bisa ${n(bt)})</span>` : ''}</span>`; }).join(' &nbsp; ') || '-');
-        if (pt !== now) warn.push(`Bukan periode berjalan (sekarang PT ${now}).`);
+        ptB.innerHTML = 'Sisa alokasi PT ' + pt + ': ' + (prods().map(p => { const r = rincianBatasPt(cur, pt, p.kode, sale, now); return `<span class="c-${p.kode}"><i class="dot"></i>${NAMA[p.kode]} <b>${n(Math.max(sp[p.kode], 0))}</b>${r.pool ? ` <span class="ok">+${n(r.pool)} genap 1 sak</span>` : ''}${r.dulu ? ` <span class="mut">(sisa PT lalu ${n(r.dulu)}, perlu surat)</span>` : ''}</span>`; }).join(' &nbsp; ') || '-');
+        if (pt < now) warn.push(`PT ${pt} sudah lewat (sekarang PT ${now}): menebus sisa PT ${pt} perlu surat pernyataan.`);
         const info = [];
         for (const p of prods()) {
-          const k = p.kode, inp = val(d, k, 'inp'), r = rincianBatasPt(cur, pt, k, sale); if (!(inp > r.sisaIni + 1e-9) || inp > r.batas + 1e-9) continue;
-          const lebih = inp - r.sisaIni, dariDulu = Math.min(lebih, r.dulu), dariNanti = lebih - dariDulu;
-          info.push(`${NAMA[k]} +${n(lebih)} kg: ${[dariDulu ? `${n(dariDulu)} dari sisa PT sebelumnya` : '', dariNanti ? `${n(dariNanti)} tambahan genap 1 sak (alokasi PT sebelumnya kurang dari 1 sak)` : ''].filter(Boolean).join(', ')}, tanpa surat pernyataan.`);
+          const k = p.kode, inp = val(d, k, 'inp'); if (!(inp > 0)) continue;
+          const r = rincianBatasPt(cur, pt, k, sale, now);
+          if (inp <= r.bebas + 1e-9) { if (r.pool && inp > (pt === now ? r.sisaIni : 0) + 1e-9) info.push(`${NAMA[k]}: ${n(Math.min(inp - (pt === now ? r.sisaIni : 0), r.pool))} kg tambahan genap 1 sak (alokasi PT ${pt - 1} kurang dari 1 sak), tanpa surat pernyataan.`); continue; }
+          if (pt < now) continue;   // sudah diperingatkan di atas
+          if (pt > now) warn.push(`${NAMA[k]} ${n(inp)} kg: PT ${pt} belum waktunya (sekarang PT ${now})${r.pool ? `, tanpa surat hanya tambahan genap 1 sak ${n(r.pool)} kg` : ''}.`);
+          else warn.push(`${NAMA[k]} ${n(inp)} kg melebihi sisa PT ${pt} (${n(r.sisaIni)}${r.pool ? ` + tambahan ${n(r.pool)}` : ''})${r.dulu ? `, termasuk sisa PT sebelumnya ${n(Math.min(r.dulu, inp - r.bebas))} kg` : ''}.`);
         }
-        for (const p of prods()) { const k = p.kode, inp = val(d, k, 'inp'); if (inp > batasPt(cur, pt, k, sale) + 1e-9) warn.push(`${NAMA[k]} ${n(inp)} kg melebihi alokasi PT ${pt} (sisa ${n(sp[k])}).`); }
+        for (const p of prods()) { const k = p.kode, inp = val(d, k, 'inp'), mx = batasPt(cur, pt, k, sale); if (inp > mx + 1e-9) warn.push(`${NAMA[k]} ${n(inp)} kg juga melebihi semua sisa alokasi (${n(mx)} kg).`); }
         $('#jPtW', d).innerHTML = (info.length ? `<div class="nb ok" style="margin-top:6px">${info.join(' ')}</div>` : '') + (warn.length ? `<div class="nb warn" style="margin-top:6px"><b>Perlu dokumen pendukung</b> (surat pernyataan petani bermeterai, unggah di i-Pubers): ${warn.join(' ')}</div>` : '');
       }
       const pk = readPicks(d);
@@ -228,7 +231,7 @@ export function openJual(rec, edit) {
     $$('.jr[data-k]', d).forEach(c => {
       const k = c.dataset.k, pr = S.byKode[k], I_ = $('[data-f=inp]', c), R = $(`[data-k=${k}] [data-f=rc]`, d);
       $$('input', c).forEach(inp => inp.oninput = () => { if (inp.dataset.f === 'rc') touched[k] = true; calc(); });
-      $$('[data-q]', c).forEach(b => b.onclick = () => { if (b.dataset.q === 'sisa') { const pt = ptPilih(d); I_.value = Math.max(0, pt && cur.pt ? Math.min(batasPt(cur, pt, k, sale), sisaK(k)) : sisaK(k)); } calc(); });
+      $$('[data-q]', c).forEach(b => b.onclick = () => { if (b.dataset.q === 'sisa') { const pt = ptPilih(d); let v = sisaK(k); if (pt && cur.pt) { const r = rincianBatasPt(cur, pt, k, sale, ptDari(fromLocal($('#jTg', d).value))); v = Math.min(r.bebas > 0 ? r.bebas : r.maks, v); } I_.value = Math.max(0, v); } calc(); });
     });
     $$('#jBb input', d).forEach(i => i.oninput = calc);
     const qb = $('#qBb', d); if (qb) qb.onclick = () => { $$('[data-bbk]', d).forEach(r => { $('[data-f=bb]', r).value = val(d, r.dataset.bbk, 'rc') || ''; }); calc(); };
@@ -693,6 +696,7 @@ export function openImporRekap() {
       if (!p && !r.ptAI) for (const pt of [1, 2, 3]) { p = cand.find(x => cukup(x) && x.pt && cukupPt(x, pt)); if (p) { r.pt = pt; r.lainPt = true; break; } }
       if (!p) { p = cand.find(cukup); if (p && p.pt) r.lebihPt = true; }
       r.id = (p || cand[0]).id_data; r.status = p ? 'ok' : 'kuota';
+      { const pp = S.pid[r.id], nw = ptDari(r.tgl || new Date()); r.surat = !!pp?.pt && KODE.some(k => (r.items[k] || 0) > rincianBatasPt(pp, r.pt, k, undefined, nw).bebas - (pakai[r.id + '|' + r.pt + '|' + k] || 0) + 1e-9); }
       if (!S.pid[r.id].pindah) for (const k of KODE) { sisa[r.id][k] -= r.items[k] || 0; const key = r.id + '|' + r.pt + '|' + k; pakai[key] = (pakai[key] || 0) + (r.items[k] || 0); }
       r.bf = sum(S.pid[r.id].bi) > 0;
     }
@@ -702,7 +706,7 @@ export function openImporRekap() {
   const pupuk = it => KODE.filter(k => it[k] > 0).map(k => `<span class="c-${k}"><i class="dot"></i>${NAMA[k]} ${n(it[k])}</span>`).join(' ');
   const tabel = () => rows.length ? `<div class="mut sm" style="margin:4px 0 8px">${rows.filter(r => r.status === 'ok').length} siap · ${rows.filter(r => r.status === 'ada').length} sudah ada · ${rows.filter(r => !['ok', 'ada'].includes(r.status)).length} perlu dicek</div>
     <div class="rk-list">${rows.map((r, i) => `<div class="rk ${r.status}"><label class="rk-c"><input type="checkbox" data-rp="${i}" ${r.pilih ? 'checked' : ''} ${['ada', 'nik', 'petani'].includes(r.status) ? 'disabled' : ''}></label>
-      <div class="grow"><div class="rk-h"><b>${esc(S.pid[r.id]?.nama || r.nama)}</b><span class="tag ${ST[r.status][0]}">${ST[r.status][1]}</span>${r.bf ? '<span class="tag warn">ada belum input</span>' : ''}${S.pid[r.id]?.pt ? `<span class="tag">PT ${r.pt}</span>` : ''}${r.lainPt || r.lebihPt ? '<span class="tag warn">perlu surat pernyataan</span>' : ''}</div>
+      <div class="grow"><div class="rk-h"><b>${esc(S.pid[r.id]?.nama || r.nama)}</b><span class="tag ${ST[r.status][0]}">${ST[r.status][1]}</span>${r.bf ? '<span class="tag warn">ada belum input</span>' : ''}${S.pid[r.id]?.pt ? `<span class="tag">PT ${r.pt}</span>` : ''}${r.surat || r.lebihPt ? '<span class="tag warn">perlu surat pernyataan</span>' : ''}</div>
         <div class="mut sm">${esc(r.no)} · ${r.tgl ? tglJam(r.tgl + ':00+07:00') : '-'} · ${esc(r.poktan)}</div>
         <div class="sm rk-p">${pupuk(r.items)}</div>
         ${r.cand ? `<select class="in sm-in" data-rk="${i}">${r.cand.map(p => `<option value="${p.id_data}" ${p.id_data === r.id ? 'selected' : ''}>${esc(p.komoditas || '-')} · sisa ${KODE.filter(k => p.q[k] > 0).map(k => NAMA[k][0] + ' ' + n(p.q[k] - p.in[k])).join(', ')}</option>`).join('')}</select>` : ''}</div></div>`).join('')}</div>` : '';
